@@ -1,0 +1,172 @@
+# PinArraySNN — fruit firmness from a pin-array gripper (simulation, stage 1)
+
+Simulates a parallel gripper whose two fingers each carry a 5 x 5 array of
+spring-loaded pins closing on a strawberry, and builds everything needed before
+the neural networks: a simple physics simulator, a force-budget check, a
+physics-only baseline classifier and a delta spike encoder.
+
+No neural networks yet. The dataset format is the interface they will plug into.
+
+## Setup
+
+```bash
+pip install -r requirements.txt     # numpy, scipy, matplotlib, pyyaml (config only), pytest
+```
+
+Every parameter lives in [config.yaml](config.yaml). Values tagged `PLACEHOLDER`
+are guesses waiting for measurements (listed at the bottom of this file).
+Everything is seeded: the same config gives bit-identical data.
+
+## Run
+
+Run from the project root, in this order (steps 3 and 4 need the dataset from step 1):
+
+| Step | Command | Output |
+|---|---|---|
+| 1. Dataset + sanity plot | `python scripts/generate_data.py` | `data/grasps.npz`, `outputs/sanity_forces.png` |
+| 2. Force budget | `python scripts/force_budget.py` | `outputs/force_budget.png`, `outputs/force_budget_ks_sweep.png`, `outputs/force_budget.json` |
+| 3. Physics baseline | `python scripts/run_physics_baseline.py` | `outputs/baseline_accuracy_vs_travel.png`, `outputs/baseline_results.json` |
+| 4. Spike encoding + rasters | `python scripts/encode_and_plot.py` | `data/spikes.npz`, `outputs/spike_rasters.png` |
+| Tests | `python -m pytest` | |
+
+`generate_data.py` takes `--n`, `--seed`, `--out`; every script takes `--config`.
+3000 grasps generate in about 10 s. The dataset is about 530 MB (3000 x 869 x 51 float32).
+
+## Layout
+
+```
+config.yaml          all parameters
+sim/geometry.py      pin grid, tapered-ellipsoid fruit, ray casting, soft patches
+sim/contact.py       series-spring contact, stroke limit, Kelvin-Voigt, closing profile
+sim/sensor.py        force noise, force -> raw counts
+sim/dataset.py       single-grasp simulation, dataset generation, save/load
+baselines/physics.py series-formula inversion, thresholds, soft-spot flagging
+encoding/delta.py    ON/OFF delta spike encoding
+scripts/             the four entry points above
+tests/               unit tests
+```
+
+## Model
+
+**Frame.** Fingers close along x. Left finger at -x moving +x, right finger at +x
+moving -x. Pins slide along x only. Pin index = `finger * 25 + iz * 5 + iy`
+(finger 0 = left), so channels 0-24 are the left finger and 25-49 the right.
+
+**Fruit.** Tapered ellipsoid of revolution (`taper = 0` is a plain ellipsoid, larger
+is more conical), fixed in space. Size, taper, x/y/z offset and tilt are drawn from a
+random stream that is separate from the one that draws the ripeness label, so
+geometry cannot predict the label.
+
+**Contact.** For each pin a ray along x from the pin centre gives `h_i`, the finger
+travel at first touch (a miss means the pin never touches). Past contact the travel
+`g = d - h_i` splits between pin slide `x_i` and fruit dent `delta_i` with equal force:
+
+```
+free pin:      F_i = k_eff * g,   k_eff = k_s * k_f,i / (k_s + k_f,i)
+bottomed out:  x_i = stroke,      F_fruit,i = k_f,i * (g - stroke)
+```
+
+The pin bottoms out at `g* = stroke * (1 + k_s / k_f,i)`, where both expressions equal
+`k_s * stroke`, so the force is continuous. (The brief's
+`k_f * (d - h - stroke) + k_s * stroke` double-counts `k_s * stroke` and would jump
+there.) The **sensed** force is `k_s * x_i` — the sensor measures pin displacement —
+so it saturates at `k_s * stroke` while the force on the fruit keeps rising. The dataset
+stores the sensed force.
+
+**Flesh stiffness.** Each class has a band of `k_f` relative to `k_f_reference`
+(0.5 N/mm, the nominal `k_s`); a fruit draws one base value, each contact point varies
+by a few percent, and soft patches multiply `k_f` locally. The reference is absolute so
+that sweeping `k_s` in the force budget does not change the fruit.
+
+**Viscoelasticity** (on by default). Kelvin-Voigt damper `c_i = tau * k_f,i` in
+parallel with each flesh spring. Force is slightly higher while closing and relaxes to
+the elastic value during the hold.
+
+**Closing.** Fast approach, slow zone, stop `extra_travel_mm` after the later of the
+two finger contacts, then hold. Recording starts `pre_contact_s` before the first
+contact, so grasps have different lengths.
+
+**Simplifications to keep in mind.**
+- Contact is ray-cast from the pin centre; the 3 mm pin diameter is ignored.
+- Winkler foundation: pins do not interact through the flesh.
+- The fruit does not move. With an x offset the first finger travels `2 * |offset_x|`
+  further than the second before closing stops, so its force is higher than the
+  force-budget numbers (which use a centred fruit). `generate_data.py` prints the peak
+  force actually reached per class.
+- The stop condition uses the true contact time, not one detected from noisy signals.
+
+## Dataset format (`data/grasps.npz`)
+
+`N` grasps, `T` = longest grasp. Shorter grasps are zero padded; use `lengths`.
+
+| Key | Shape | Meaning |
+|---|---|---|
+| `X` | `[N, T, 51]` float32 | 50 sensed pin forces [N] with noise, then finger travel [mm] |
+| `lengths` | `[N]` | valid samples per grasp |
+| `t` | `[T]` | timestamps [s] from the start of the recording |
+| `h` | `[N, 50]` | first-touch travel per pin [mm], NaN if the ray misses |
+| `contact_idx` | `[N, 50]` | time index of first touch, -1 if never touched |
+| `finger_contact_idx` | `[N, 2]` | first contact of the left / right finger |
+| `both_contact_idx` | `[N]` | later of the two |
+| `hold_start_idx` | `[N]` | closing stops, hold begins |
+| `y` | `[N]` | class id: 0 unripe, 1 ripe, 2 overripe (`class_names`) |
+| `soft_mask` | `[N, 50]` | 1 if the pin touched inside a soft patch |
+| `k_f_true` | `[N, 50]` | true local flesh stiffness [N/mm] |
+| `fruit_*` | | width, length, taper, offset (3), tilt (2), k_f_base, n_patches |
+| `split`, `train_idx`, `val_idx`, `test_idx` | | 70 / 15 / 15 split |
+| `pin_yz`, `k_s`, `noise_sigma`, `dt`, `config_yaml` | | metadata |
+
+The **test split uses held-out ranges**: fruit sizes and y/z/x offsets outside the
+train/val ranges (`fruit.ranges.heldout` in the config).
+
+Raw counts: set `sensor.save_counts: true` to also store `X_counts`, or convert on the
+fly with `sim.dataset.counts_view(data, cfg)` / `sim.sensor.force_to_counts`.
+
+```python
+from sim.dataset import load_dataset
+d = load_dataset("data/grasps.npz")
+x_train, y_train = d["X"][d["train_idx"]], d["y"][d["train_idx"]]   # [n, T, 51], [n]
+len_train = d["lengths"][d["train_idx"]]                            # mask the padding with this
+```
+
+Spikes (`data/spikes.npz`): `spikes [N, T, 102]` uint8, channels 0-50 = ON (50 pins,
+travel), 51-101 = OFF (same order), plus `thresholds` and the labels, splits and
+contact indices copied from the dataset. A signal spikes when it has changed by more
+than its threshold since its last spike.
+
+To swap in another simulator (e.g. a MuJoCo soft body), produce an `.npz` with the
+same keys; the baseline and the encoder only read this file.
+
+## Physics baseline
+
+Per pin, a straight line `F = a * (d - h_i)` is fitted to the in-contact samples
+(force above `detect_sigma * noise_sigma`). The slope is `F_i / (d - h_i)`, the
+effective stiffness; `h_i` comes from the fit, not from the ground truth. The series
+formula is inverted to get `k_f,i`, and the fruit stiffness is the travel-weighted mean
+`sum (d - h_i) k_f,i / sum (d - h_i)`. Two thresholds on that value (fitted on train)
+give the class. A pin is flagged as a soft spot when its `k_f,i` is below a ratio
+(chosen on train) of the median of its grid neighbours. The evaluation repeats all of
+this using only the first 20-100 % of the travel after both-finger contact.
+
+## PLACEHOLDER values to replace with measurements
+
+| Config key | Current value | What to measure |
+|---|---|---|
+| `gripper.stroke_mm` | 10 | pin stroke before it bottoms out |
+| `fruit.ranges.*.width_mm`, `length_mm` | 25-40, 30-45 mm overall | strawberry size distribution |
+| `fruit.ranges.*.offset_x/y/z_mm` | up to ±1 / ±3 / ±3 mm | grasp positioning error |
+| `fruit.taper`, `fruit.tilt_deg` | 0.15-0.45, ±8° | fruit shape and orientation spread |
+| `fruit.k_f_bands_rel` | unripe 1.5-3.0, ripe 0.5-1.0, overripe 0.15-0.4 (x 0.5 N/mm) | local flesh stiffness per ripeness class |
+| `fruit.point_variation` | 0.05 | point-to-point stiffness spread on one fruit |
+| `fruit.soft_spots.probability`, `radius_mm`, `factor` | 0.4, 4-8 mm, 0.2-0.5 | soft-spot prevalence, size, softening |
+| `fruit.viscoelastic.tau_s` | 0.03 s | relaxation time from a hold test |
+| `closing.open_gap_mm`, `slow_zone_gap_mm` | 56, 48 mm | gripper opening and where the slow zone starts |
+| `closing.fast_speed_mm_s`, `slow_speed_mm_s` | 50, 10 mm/s per finger | closing speeds |
+| `closing.extra_travel_mm` | 2 mm | squeeze depth after both-finger contact |
+| `closing.hold_s`, `sample_rate_hz` | 0.25 s, 1 kHz | hold time, sensor rate |
+| `sensor.noise_sigma_N` | 0.01 N | per-pin force noise |
+| `sensor.counts.gain_counts_per_N`, `offset_counts`, `gap0_mm` | 1000, 2000, 12 mm | sensor calibration curve |
+| `force_budget.widths_mm`, `length_to_width`, `taper` | 25 / 32.5 / 40 mm, 1.15, 0.3 | representative fruit for the budget |
+
+Fixed by the brief rather than placeholders: `k_s = 0.5 N/mm`, 5 x 5 pins at 6 mm
+pitch, 30 mm face, 3 mm pins, 8 N bruise threshold.

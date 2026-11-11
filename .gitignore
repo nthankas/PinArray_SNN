@@ -1,0 +1,9 @@
+# generated artefacts (re-create with the scripts)
+data/
+outputs/
+
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+.vscode/

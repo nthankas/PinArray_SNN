@@ -1,0 +1,5 @@
+numpy
+scipy
+matplotlib
+pyyaml   # only to read config.yaml
+pytest
