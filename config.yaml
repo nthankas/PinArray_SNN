@@ -78,10 +78,10 @@ closing:
   fast_speed_mm_s: 10.0       # PLACEHOLDER: per-finger speed during the approach
   slow_speed_mm_s: 1.0        # PLACEHOLDER: per-finger speed in the slow zone (slow because the sensor is 40 Hz)
   extra_travel_mm: 2.0        # PLACEHOLDER: per-finger travel after both-finger contact (see force budget)
-  hold_s: 0.5                 # PLACEHOLDER: hold duration after closing stops
+  hold_s: 1.0                 # PLACEHOLDER: hold duration after closing stops
   sim_rate_hz: 1000.0         # SIM CHOICE: physics time step rate (the sensor then samples this)
-  pre_contact_s: 1.0          # SIM CHOICE: recording starts this long before the first pin contact
-                              #   (gives the untouched samples needed to zero each pin)
+  pre_contact_s: 3.0          # SIM CHOICE: recording starts this long before the first pin contact
+                              #   (the untouched samples let each pin be zeroed and its drift measured)
 
 # -----------------------------------------------------------------------------
 # Sensor
@@ -131,7 +131,9 @@ baseline:
   min_samples: 5              # minimum in-contact samples needed to estimate a pin
   min_travel_mm: 0.3          # minimum estimated travel past contact needed to estimate a pin
   k_f_cap_rel: 10.0           # estimates are capped at this multiple of k_s (series formula blows up at k_eff -> k_s)
-  soft_ratio_grid: [0.30, 0.90, 25]     # lo, hi, n: candidate "pin / neighbour-median" ratios, picked on train
+  fit_drift: true             # give each pin a straight-line drift term (needs pre_contact_s of a few seconds)
+  soft_z_grid: [2.0, 3.0, 4.0, 5.0, 6.0, 8.0]     # candidate "standard errors below the fruit", picked on train
+  soft_ratio_grid: [0.5, 0.6, 0.7, 0.8, 0.9]      # candidate "pin slope / fruit slope" limits, picked on train
   travel_fractions: [0.2, 0.4, 0.6, 0.8, 1.0]
 
 # -----------------------------------------------------------------------------

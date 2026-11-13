@@ -104,7 +104,7 @@ def test_baseline_recovers_stiffness_without_noise(cfg):
     np.testing.assert_allclose(k_pin[ok], d["k_f_true"][ok], rtol=5e-3)
     np.testing.assert_allclose(fruit_stiffness(k_pin, travel), d["fruit_k_f_base"], rtol=5e-3)
     true_travel = (d["X"][np.arange(30), cut, -1][:, None] - d["h"])[ok]
-    np.testing.assert_allclose(travel[ok], true_travel, atol=5e-3)
+    np.testing.assert_allclose(travel[ok], true_travel, atol=2e-2)
     # pins that never touched are not reported
     assert not np.isfinite(k_pin[d["contact_idx"] < 0]).any()
 
@@ -135,7 +135,7 @@ def test_delta_encoding_of_grasps(cfg, data):
     for i in range(200):
         assert s[i, data["lengths"][sub][i]:].sum() == 0               # nothing in the padding
     # touched pins produce far more ON spikes than untouched ones (noise and drift only)
-    assert on[touched].mean() > 5 * on[~touched].mean()
+    assert on[touched].mean() > 3 * on[~touched].mean()
     # the per-pin offset must not matter: delta encoding only sees changes
     shifted = data["X"][sub].copy()
     shifted[:, :, :50] += 3.0

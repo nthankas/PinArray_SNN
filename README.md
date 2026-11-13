@@ -31,7 +31,7 @@ Run from the project root, in this order (steps 3 and 4 need the dataset from st
 | Real sensor log summary (optional) | `python scripts/analyze_sensor_log.py [log.csv]` | printed numbers, `outputs/sensor_log.png` |
 
 `generate_data.py` takes `--n`, `--seed`, `--out`; every script takes `--config`.
-3000 grasps generate in about 12 s. The dataset is about 180 MB (3000 x 288 x 51 float32).
+3000 grasps generate in about 20 s. The dataset is about 240 MB (3000 x 388 x 51 float32).
 
 The sensor values in the config (sample rate, noise, offset, counts gain) come from one
 real single-pin CapSense log, summarised by `analyze_sensor_log.py`. The log itself is
@@ -168,13 +168,25 @@ same keys; the baseline and the encoder only read this file.
 Per pin, a ramp `reading = b + a * max(d - h, 0)` is fitted over a grid of candidate
 contact travels `h`; a pin counts as touching only if its ramp is `detect_sigma` noise
 sigmas strong. The zero level `b` is then the mean reading before contact and a straight
-line through the samples after contact gives the slope and `h_i`. The slope is
-`F_i / (d - h_i)`, the effective stiffness; nothing comes from the ground truth. The series
+line through the samples after contact gives the slope and `h_i`. Each pin is also given
+a straight-line drift term (`baseline.fit_drift`), solved together with the slope. The
+slope is `F_i / (d - h_i)`, the effective stiffness; nothing comes from the ground truth. The series
 formula is inverted to get `k_f,i`, and the fruit stiffness is the travel-weighted mean
 `sum (d - h_i) k_f,i / sum (d - h_i)`. Two thresholds on that value (fitted on train)
-give the class. A pin is flagged as a soft spot when its `k_f,i` is below a ratio
-(chosen on train) of the median of its grid neighbours. The evaluation repeats all of
-this using only the first 20-100 % of the travel after both-finger contact.
+give the class. A pin is flagged as a soft spot when its slope is clearly below the
+rest of the same fruit: more than `z` standard errors below, and below a ratio of, the
+precision-weighted mean over the fruit's pins (both chosen on train). The evaluation
+repeats all of this using only the first 20-100 % of the travel after both-finger
+contact; at 100 % the hold is used as well.
+
+Two things make soft-spot detection work at all with the measured sensor noise:
+
+- **Drift must be fitted.** A pin that never touches but drifts looks exactly like a
+  soft pin that touched. Drift and a contact ramp can only be told apart by the flat
+  signal before contact and during the hold, which is why the recording starts 3 s
+  before contact and holds for 1 s.
+- **Pins are compared with the whole fruit, not just their neighbours**, and each pin's
+  own uncertainty is taken into account. A neighbour-only ratio test was far too noisy.
 
 ## PLACEHOLDER values to replace with measurements
 
@@ -191,7 +203,7 @@ this using only the first 20-100 % of the travel after both-finger contact.
 | `closing.open_gap_mm`, `slow_zone_gap_mm` | 56, 48 mm | gripper opening and where the slow zone starts |
 | `closing.fast_speed_mm_s`, `slow_speed_mm_s` | 10, 1 mm/s per finger | closing speeds |
 | `closing.extra_travel_mm` | 2 mm | squeeze depth after both-finger contact |
-| `closing.hold_s` | 0.5 s | hold time |
+| `closing.hold_s` | 1 s | hold time |
 | `sensor.drift_sigma_N_per_s` | 0.03 N/s | baseline drift during a grasp |
 | `sensor.counts.nonlinearity`, `gap0_mm` | linear, 12 mm | shape of the counts-vs-displacement curve |
 

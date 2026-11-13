@@ -72,15 +72,15 @@ def main() -> None:
 
     results = run_baseline(data, cfg)
 
-    print("\nPhysics baseline -- thresholds and soft-spot ratio fitted on train at each travel fraction")
+    print("\nPhysics baseline -- thresholds and soft-spot rule fitted on train at each travel fraction")
     print(f"{'travel':>7s} | {'train':>6s} {'val':>6s} {'test':>6s} | {'soft P':>7s} {'soft R':>7s} {'soft F1':>7s} |"
-          f" {'k_f err':>7s} | thresholds [N/mm]   ratio")
+          f" {'k_f err':>7s} | thresholds [N/mm]   soft rule")
     for r in results:
         t = r["test"]
         print(f"{100 * r['fraction']:6.0f}% | {100 * r['train']['accuracy']:6.1f} {100 * r['val']['accuracy']:6.1f} "
               f"{100 * t['accuracy']:6.1f} | {100 * t['soft_precision']:7.1f} {100 * t['soft_recall']:7.1f} "
               f"{100 * t['soft_f1']:7.1f} | {100 * t['k_f_median_rel_error']:6.1f}% | "
-              f"{r['thresholds'][0]:.3f}, {r['thresholds'][1]:.3f}   {r['soft_ratio']:.2f}")
+              f"{r['thresholds'][0]:.3f}, {r['thresholds'][1]:.3f}   z>{r['soft_z']:g}, <{r['soft_ratio']:g}x")
     print("(accuracies in %; soft P/R/F1 = per-pin soft-spot detection on test; "
           "k_f err = median relative error of the fruit stiffness on test)")
 
@@ -96,7 +96,7 @@ def main() -> None:
     out_dir = resolve("outputs")
     plot_results(results, out_dir / "baseline_accuracy_vs_travel.png", len(names))
     summary = [{"fraction": r["fraction"], "thresholds_N_per_mm": r["thresholds"].tolist(),
-                "soft_ratio": r["soft_ratio"],
+                "soft_z": r["soft_z"], "soft_ratio": r["soft_ratio"],
                 **{s: {k: (v.tolist() if isinstance(v, np.ndarray) else v) for k, v in r[s].items()}
                    for s in ("train", "val", "test")}} for r in results]
     with open(out_dir / "baseline_results.json", "w", encoding="utf-8") as f:
