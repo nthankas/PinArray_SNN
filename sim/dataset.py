@@ -2,7 +2,8 @@
 
 Dataset format (.npz), N grasps, P = 50 pins, T = longest grasp (zero padded):
 
-    X                  [N, T, 51] float32  channels 0-49 = sensed pin force [N] (noisy),
+    X                  [N, T, 51] float32  channels 0-49 = sensor reading per pin, in N: true sensed
+                                           force + per-pin offset + drift + noise (NOT zeroed),
                                            channel 50 = finger travel d [mm]
     X_counts           [N, T, 51] float32  (only if sensor.save_counts) raw counts + travel
     lengths            [N]        int32    valid samples per grasp (X is zero beyond this)
@@ -12,6 +13,7 @@ Dataset format (.npz), N grasps, P = 50 pins, T = longest grasp (zero padded):
     finger_contact_idx [N, 2]     int32    first touch of the left / right finger
     both_contact_idx   [N]        int32    later of the two finger contacts
     hold_start_idx     [N]        int32    index at which closing stops and the hold begins
+    peak_fruit_force   [N]        float32  true total force on the fruit when closing stops [N]
     y                  [N]        int8     ripeness class id (see class_names)
     soft_mask          [N, 50]    uint8    1 if the pin touched the fruit inside a soft patch
     k_f_true           [N, 50]    float32  true local flesh stiffness [N/mm] (NaN = ray misses)
@@ -32,7 +34,7 @@ import yaml
 
 from .contact import closing_profile, contact_travel, pin_response_elastic, pin_response_kelvin_voigt
 from .geometry import Fruit, add_soft_patches, pin_grid, sample_fruit
-from .sensor import add_noise, force_to_counts
+from .sensor import apply_sensor, force_to_counts
 
 SPLITS = ("train", "val", "test")
 _MAX_RESAMPLE = 100
@@ -70,12 +72,16 @@ def simulate_grasp(cfg: dict, h: np.ndarray, k_f: np.ndarray,
                    rng_noise: np.random.Generator | None = None) -> dict:
     """Simulate one closing + hold given first-touch travels h and stiffnesses k_f.
 
-    The recording starts `pre_contact_s` before the first pin contact. All
-    returned time indices are relative to the start of the recording.
+    The physics runs at `closing.sim_rate_hz`; the sensor then samples it at
+    `sensor.sample_rate_hz` and adds offset, drift and noise. The recording
+    starts `pre_contact_s` before the first pin contact. All returned arrays
+    and time indices are at the sensor rate, relative to the start of the
+    recording; an event index is the first sensor sample at or after the event.
     """
     g, c = cfg["gripper"], cfg["closing"]
     k_s, stroke = float(g["k_s"]), float(g["stroke_mm"])
-    fs = float(c["sample_rate_hz"])
+    fs_sim = float(c["sim_rate_hz"])
+    step = max(int(round(fs_sim / cfg["sensor"]["sample_rate_hz"])), 1)
     p = len(h) // 2
     hit = np.isfinite(h)
 
@@ -83,38 +89,48 @@ def simulate_grasp(cfg: dict, h: np.ndarray, k_f: np.ndarray,
     h_first = np.array([np.nanmin(h[:p]), np.nanmin(h[p:])])
     d_stop = h_first.max() + c["extra_travel_mm"]
     t, d, hold_start = closing_profile(d_stop, cfg)
-    # Symmetric closing: both fingers share d(t). Kept as two columns so an
-    # asymmetric profile can be dropped in later.
-    d_fingers = np.column_stack([d, d])
 
     h_sim = np.where(hit, h, np.inf)
     k_sim = np.where(hit, k_f, 1.0)
-    gap = np.repeat(d_fingers, p, axis=1) - h_sim[None, :]
-
-    visco = cfg["fruit"]["viscoelastic"]
-    if visco["enabled"] and visco["tau_s"] > 0:
-        x_pin, f_fruit = pin_response_kelvin_voigt(gap, k_sim, k_s, stroke, visco["tau_s"], 1.0 / fs)
-    else:
-        x_pin, f_fruit = pin_response_elastic(gap, k_sim, k_s, stroke)
-    sensed = k_s * x_pin
-
     closing = d[:hold_start + 1]                      # strictly increasing
     contact_idx = np.searchsorted(closing, h_sim, side="left")
     contact_idx[contact_idx > hold_start] = -1
     finger_idx = np.searchsorted(closing, h_first, side="left")
 
-    i0 = max(int(finger_idx.min()) - int(round(c["pre_contact_s"] * fs)), 0)
-    force = add_noise(sensed, cfg["sensor"]["noise_sigma_N"], rng_noise) if rng_noise is not None else sensed
+    # Nothing touches before the first contact, so the physics starts at the recording start.
+    i0 = max(int(finger_idx.min()) - int(round(c["pre_contact_s"] * fs_sim)), 0)
+    t, d = t[i0:] - t[i0], d[i0:]
+    # Symmetric closing: both fingers share d(t). Kept as two columns so an
+    # asymmetric profile can be dropped in later.
+    d_fingers = np.column_stack([d, d])
+    gap = np.repeat(d_fingers, p, axis=1) - h_sim[None, :]
+
+    visco = cfg["fruit"]["viscoelastic"]
+    if visco["enabled"] and visco["tau_s"] > 0:
+        x_pin, f_fruit = pin_response_kelvin_voigt(gap, k_sim, k_s, stroke, visco["tau_s"], 1.0 / fs_sim)
+    else:
+        x_pin, f_fruit = pin_response_elastic(gap, k_sim, k_s, stroke)
+    at_stop = f_fruit[hold_start - i0]
+    peak_fruit_force = float(max(at_stop[:p].sum(), at_stop[p:].sum()))
+
+    keep = np.arange(0, len(d), step)                 # sensor sampling
+
+    def to_sensor(idx):
+        return -(-(idx - i0) // step)                 # ceil: first sensor sample at/after the event
+
+    sensed = k_s * x_pin[keep]
+    force = apply_sensor(sensed, t[keep], cfg, rng_noise) if rng_noise is not None else sensed
     return {
-        "t": t[i0:] - t[i0],
-        "d": d[i0:],
-        "force": force[i0:],
-        "force_clean": sensed[i0:],
-        "f_fruit": f_fruit[i0:],
-        "contact_idx": np.where(contact_idx >= 0, contact_idx - i0, -1),
-        "finger_contact_idx": finger_idx - i0,
-        "both_contact_idx": int(finger_idx.max()) - i0,
-        "hold_start_idx": hold_start - i0,
+        "t": t[keep],
+        "d": d[keep],
+        "force": force,
+        "force_clean": sensed,
+        "f_fruit": f_fruit[keep],
+        "contact_idx": np.where(contact_idx >= 0, to_sensor(contact_idx), -1),
+        "finger_contact_idx": to_sensor(finger_idx),
+        "both_contact_idx": int(to_sensor(finger_idx.max())),
+        "hold_start_idx": int(to_sensor(hold_start)),
+        "peak_fruit_force": peak_fruit_force,
         "d_both": float(h_first.max()),
         "d_stop": float(d_stop),
     }
@@ -185,12 +201,13 @@ def generate_dataset(cfg: dict, n_grasps: int | None = None, progress: bool = Fa
     data = {
         "X": X,
         "lengths": lengths,
-        "t": (np.arange(t_max) / cfg["closing"]["sample_rate_hz"]).astype(np.float32),
+        "t": (np.arange(t_max) / cfg["sensor"]["sample_rate_hz"]).astype(np.float32),
         "h": np.array([g["h"] for g in grasps], dtype=np.float32),
         "contact_idx": np.array([g["contact_idx"] for g in grasps], dtype=np.int32),
         "finger_contact_idx": np.array([g["finger_contact_idx"] for g in grasps], dtype=np.int32),
         "both_contact_idx": np.array([g["both_contact_idx"] for g in grasps], dtype=np.int32),
         "hold_start_idx": np.array([g["hold_start_idx"] for g in grasps], dtype=np.int32),
+        "peak_fruit_force": np.array([g["peak_fruit_force"] for g in grasps], dtype=np.float32),
         "y": np.array([g["label"] for g in grasps], dtype=np.int8),
         "soft_mask": np.array([g["soft_mask"] for g in grasps], dtype=np.uint8),
         "k_f_true": np.array([g["k_f"] for g in grasps], dtype=np.float32),
@@ -209,7 +226,7 @@ def generate_dataset(cfg: dict, n_grasps: int | None = None, progress: bool = Fa
         "class_names": np.array(cfg["fruit"]["class_names"]),
         "k_s": np.float32(cfg["gripper"]["k_s"]),
         "noise_sigma": np.float32(cfg["sensor"]["noise_sigma_N"]),
-        "dt": np.float32(1.0 / cfg["closing"]["sample_rate_hz"]),
+        "dt": np.float32(1.0 / cfg["sensor"]["sample_rate_hz"]),
         "config_yaml": np.array(yaml.safe_dump(cfg)),
     }
     if cfg["sensor"]["save_counts"]:

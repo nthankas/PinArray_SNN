@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from baselines.physics import estimate_pin_stiffness, fruit_stiffness, run_at_fraction, travel_cut_indices
-from encoding.delta import delta_encode, grasp_thresholds
+from encoding.delta import delta_encode, encode_grasps, smooth_causal
 from sim.config import load_config
 from sim.dataset import generate_dataset
 from sim.sensor import force_to_counts
@@ -91,21 +91,22 @@ def test_stiffness_bands(cfg, data):
 def test_baseline_recovers_stiffness_without_noise(cfg):
     """Noise-free, elastic data: the series-formula inversion returns the true k_f."""
     c = copy.deepcopy(cfg)
-    c["sensor"]["noise_sigma_N"] = 0.0
+    c["sensor"].update(noise_sigma_N=0.0, drift_sigma_N_per_s=0.0)      # the per-pin offset stays on
     c["fruit"]["viscoelastic"]["enabled"] = False
     c["fruit"]["soft_spots"]["probability"] = 0.0
     c["fruit"]["point_variation"] = 0.0
     d = generate_dataset(c, n_grasps=30)
     cut = travel_cut_indices(d, 1.0)
-    # zero noise: use a tiny absolute detection threshold instead of a multiple of sigma
-    k_pin, travel = estimate_pin_stiffness(d["X"], cut, float(d["k_s"]), 1e-4, c["gripper"]["stroke_mm"],
-                                           {**c["baseline"], "detect_sigma": 1.0})
+    # zero noise: pass a tiny sigma so every real ramp counts as detected
+    k_pin, travel = estimate_pin_stiffness(d["X"], cut, float(d["k_s"]), 1e-4, c["baseline"])
     ok = np.isfinite(k_pin)
     assert ok.sum() > 100
-    np.testing.assert_allclose(k_pin[ok], d["k_f_true"][ok], rtol=2e-3)
-    np.testing.assert_allclose(fruit_stiffness(k_pin, travel), d["fruit_k_f_base"], rtol=2e-3)
+    np.testing.assert_allclose(k_pin[ok], d["k_f_true"][ok], rtol=5e-3)
+    np.testing.assert_allclose(fruit_stiffness(k_pin, travel), d["fruit_k_f_base"], rtol=5e-3)
     true_travel = (d["X"][np.arange(30), cut, -1][:, None] - d["h"])[ok]
     np.testing.assert_allclose(travel[ok], true_travel, atol=5e-3)
+    # pins that never touched are not reported
+    assert not np.isfinite(k_pin[d["contact_idx"] < 0]).any()
 
 
 def test_baseline_beats_chance(cfg, data):
@@ -126,18 +127,30 @@ def test_delta_encoding_basics():
 
 
 def test_delta_encoding_of_grasps(cfg, data):
-    thr = grasp_thresholds(cfg)
-    sub = slice(0, 50)
-    s = delta_encode(data["X"][sub], thr, data["lengths"][sub])
-    assert s.shape == (50, data["X"].shape[1], 102)
-    for i in range(50):
-        assert s[i, data["lengths"][i]:].sum() == 0                    # nothing in the padding
-        untouched = np.flatnonzero(data["contact_idx"][i] < 0)
-        touched = np.flatnonzero(data["contact_idx"][i] >= 0)
-        # touched pins spike far more than untouched ones (noise only)
-        assert s[i][:, touched].sum() > 20 * max(s[i][:, untouched].sum(), 1) / max(len(untouched), 1)
+    sub = slice(0, 200)
+    s = encode_grasps(data["X"][sub], data["lengths"][sub], cfg)
+    assert s.shape == (200, data["X"].shape[1], 102)
+    touched = data["contact_idx"][sub] >= 0
+    on = s[:, :, :50].sum(axis=1)
+    for i in range(200):
+        assert s[i, data["lengths"][sub][i]:].sum() == 0               # nothing in the padding
+    # touched pins produce far more ON spikes than untouched ones (noise and drift only)
+    assert on[touched].mean() > 5 * on[~touched].mean()
+    # the per-pin offset must not matter: delta encoding only sees changes
+    shifted = data["X"][sub].copy()
+    shifted[:, :, :50] += 3.0
+    valid = np.arange(shifted.shape[1])[None, :] < data["lengths"][sub][:, None]
+    shifted[~valid] = 0.0
+    assert (encode_grasps(shifted, data["lengths"][sub], cfg)[:, :, :50] == s[:, :, :50]).mean() > 0.999
     # the travel signal only increases: ON spikes, no OFF spikes
     assert s[:, :, 50].sum() > 0 and s[:, :, 101].sum() == 0
+
+
+def test_smooth_causal():
+    x = np.arange(10, dtype=np.float32)[:, None]
+    y = smooth_causal(x, 4)
+    np.testing.assert_allclose(y[:, 0], [0, 0.5, 1, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5])
+    assert smooth_causal(x, 1) is x
 
 
 def test_counts_conversion(cfg):

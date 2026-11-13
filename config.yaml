@@ -75,24 +75,33 @@ fruit:
 closing:
   open_gap_mm: 56.0           # PLACEHOLDER: pin-tip-to-pin-tip distance at the start
   slow_zone_gap_mm: 48.0      # PLACEHOLDER: below this gap the fingers move at slow speed
-  fast_speed_mm_s: 50.0       # PLACEHOLDER: per-finger speed during the approach
-  slow_speed_mm_s: 10.0       # PLACEHOLDER: per-finger speed in the slow zone
+  fast_speed_mm_s: 10.0       # PLACEHOLDER: per-finger speed during the approach
+  slow_speed_mm_s: 1.0        # PLACEHOLDER: per-finger speed in the slow zone (slow because the sensor is 40 Hz)
   extra_travel_mm: 2.0        # PLACEHOLDER: per-finger travel after both-finger contact (see force budget)
-  hold_s: 0.25                # PLACEHOLDER: hold duration after closing stops
-  sample_rate_hz: 1000.0      # PLACEHOLDER: sensor sample rate
-  pre_contact_s: 0.05         # SIM CHOICE: recording starts this long before the first pin contact
+  hold_s: 0.5                 # PLACEHOLDER: hold duration after closing stops
+  sim_rate_hz: 1000.0         # SIM CHOICE: physics time step rate (the sensor then samples this)
+  pre_contact_s: 1.0          # SIM CHOICE: recording starts this long before the first pin contact
+                              #   (gives the untouched samples needed to zero each pin)
 
 # -----------------------------------------------------------------------------
 # Sensor
 # -----------------------------------------------------------------------------
+# Values tagged MEASURED come from one single-pin CapSense log (2026-11-09, hand presses,
+# assumed to be full 10 mm strokes); see scripts/analyze_sensor_log.py. They are rough
+# and should be redone with a proper calibration run.
 sensor:
-  noise_sigma_N: 0.01         # PLACEHOLDER: Gaussian noise std on each pin force
+  sample_rate_hz: 40.0        # MEASURED (~39 Hz, irregular in the log; modelled as regular)
+  noise_sigma_N: 0.11         # MEASURED: 44 counts / 400 counts per N, white
+  offset_sigma_N: 0.7         # MEASURED (rough): per-pin constant offset at the start of a grasp. The real
+                              #   signal did not return to rest after a release (std 0.66 N per release).
+  drift_sigma_N_per_s: 0.03   # PLACEHOLDER: per-pin linear drift during a grasp. The log drifted 0.16 N/s
+                              #   for its first 3 s and then stayed flat, so a small typical value is used.
   save_counts: false          # also store a raw-counts copy of the data (doubles the file size)
   counts:
-    gain_counts_per_N: 1000.0 # PLACEHOLDER
-    offset_counts: 2000.0     # PLACEHOLDER
-    nonlinearity: inv_gap     # "linear" or "inv_gap" (capacitance ~ 1/gap)
-    gap0_mm: 12.0             # PLACEHOLDER: electrode gap at zero pin displacement (must exceed stroke_mm)
+    gain_counts_per_N: 400.0  # MEASURED: median press 2000 counts / (k_s * stroke = 5 N)
+    offset_counts: 50670.0    # MEASURED: rest level
+    nonlinearity: linear      # "linear" or "inv_gap" (capacitance ~ 1/gap); unknown until calibrated
+    gap0_mm: 12.0             # PLACEHOLDER: electrode gap at zero pin displacement (only for inv_gap)
 
 # -----------------------------------------------------------------------------
 # Dataset
@@ -117,8 +126,9 @@ force_budget:
 # Physics baseline
 # -----------------------------------------------------------------------------
 baseline:
-  detect_sigma: 5.0           # a sample counts as "in contact" when force > detect_sigma * noise_sigma
-  min_samples: 10             # minimum in-contact samples needed to estimate a pin
+  n_candidates: 64            # contact-travel candidates tried per pin in the ramp fit
+  detect_sigma: 4.0           # a pin counts as "in contact" when its fitted ramp is this many noise sigmas strong
+  min_samples: 5              # minimum in-contact samples needed to estimate a pin
   min_travel_mm: 0.3          # minimum estimated travel past contact needed to estimate a pin
   k_f_cap_rel: 10.0           # estimates are capped at this multiple of k_s (series formula blows up at k_eff -> k_s)
   soft_ratio_grid: [0.30, 0.90, 25]     # lo, hi, n: candidate "pin / neighbour-median" ratios, picked on train
@@ -128,6 +138,7 @@ baseline:
 # Spike encoding
 # -----------------------------------------------------------------------------
 encoding:
-  force_threshold_sigma: 5.0  # force-channel delta threshold = this * noise_sigma_N
+  smooth_samples: 16          # causal moving average applied to the force channels before encoding (1 = off)
+  force_threshold_sigma: 1.0  # force-channel delta threshold = this * noise_sigma_N (raw, unsmoothed sigma)
   travel_threshold_mm: 0.05   # travel-channel delta threshold
   path: data/spikes.npz

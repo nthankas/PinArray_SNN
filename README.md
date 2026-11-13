@@ -28,9 +28,14 @@ Run from the project root, in this order (steps 3 and 4 need the dataset from st
 | 3. Physics baseline | `python scripts/run_physics_baseline.py` | `outputs/baseline_accuracy_vs_travel.png`, `outputs/baseline_results.json` |
 | 4. Spike encoding + rasters | `python scripts/encode_and_plot.py` | `data/spikes.npz`, `outputs/spike_rasters.png` |
 | Tests | `python -m pytest` | |
+| Real sensor log summary (optional) | `python scripts/analyze_sensor_log.py [log.csv]` | printed numbers, `outputs/sensor_log.png` |
 
 `generate_data.py` takes `--n`, `--seed`, `--out`; every script takes `--config`.
-3000 grasps generate in about 10 s. The dataset is about 530 MB (3000 x 869 x 51 float32).
+3000 grasps generate in about 12 s. The dataset is about 180 MB (3000 x 288 x 51 float32).
+
+The sensor values in the config (sample rate, noise, offset, counts gain) come from one
+real single-pin CapSense log, summarised by `analyze_sensor_log.py`. The log itself is
+kept in `data/real/`, which is not committed.
 
 ## Layout
 
@@ -86,6 +91,20 @@ the elastic value during the hold.
 two finger contacts, then hold. Recording starts `pre_contact_s` before the first
 contact, so grasps have different lengths.
 
+**Sensor.** The physics runs at 1 kHz; the sensor samples it at `sensor.sample_rate_hz`
+(40 Hz) and each pin reads
+
+```
+reading = true sensed force + offset (constant per pin per grasp) + drift * t + white noise
+```
+
+The offset stands in for the real sensor not returning to its rest level after a
+release; the stored data is **not zeroed**, so anything using absolute values must zero
+each pin on its pre-contact samples first. At the measured noise (0.11 N per sample) a
+single sample is about as noisy as a soft fruit's entire signal, which is why the
+closing is slow (1 mm/s) and why the baseline fits whole ramps instead of thresholding
+samples.
+
 **Simplifications to keep in mind.**
 - Contact is ray-cast from the pin centre; the 3 mm pin diameter is ignored.
 - Winkler foundation: pins do not interact through the flesh.
@@ -94,6 +113,10 @@ contact, so grasps have different lengths.
   force-budget numbers (which use a centred fruit). `generate_data.py` prints the peak
   force actually reached per class.
 - The stop condition uses the true contact time, not one detected from noisy signals.
+- Sensor offset and drift are electrical only: a pin that "did not return" is not
+  modelled as physically sitting further back. Sampling is regular; the real log's
+  interval varied from 17 to 70 ms. Hysteresis during unloading is not modelled (the
+  simulated grasp only loads and holds).
 
 ## Dataset format (`data/grasps.npz`)
 
@@ -101,7 +124,7 @@ contact, so grasps have different lengths.
 
 | Key | Shape | Meaning |
 |---|---|---|
-| `X` | `[N, T, 51]` float32 | 50 sensed pin forces [N] with noise, then finger travel [mm] |
+| `X` | `[N, T, 51]` float32 | 50 pin readings in N (force + offset + drift + noise, not zeroed), then finger travel [mm] |
 | `lengths` | `[N]` | valid samples per grasp |
 | `t` | `[T]` | timestamps [s] from the start of the recording |
 | `h` | `[N, 50]` | first-touch travel per pin [mm], NaN if the ray misses |
@@ -109,6 +132,7 @@ contact, so grasps have different lengths.
 | `finger_contact_idx` | `[N, 2]` | first contact of the left / right finger |
 | `both_contact_idx` | `[N]` | later of the two |
 | `hold_start_idx` | `[N]` | closing stops, hold begins |
+| `peak_fruit_force` | `[N]` | true total force on the fruit when closing stops [N] |
 | `y` | `[N]` | class id: 0 unripe, 1 ripe, 2 overripe (`class_names`) |
 | `soft_mask` | `[N, 50]` | 1 if the pin touched inside a soft patch |
 | `k_f_true` | `[N, 50]` | true local flesh stiffness [N/mm] |
@@ -132,16 +156,20 @@ len_train = d["lengths"][d["train_idx"]]                            # mask the p
 Spikes (`data/spikes.npz`): `spikes [N, T, 102]` uint8, channels 0-50 = ON (50 pins,
 travel), 51-101 = OFF (same order), plus `thresholds` and the labels, splits and
 contact indices copied from the dataset. A signal spikes when it has changed by more
-than its threshold since its last spike.
+than its threshold since its last spike. Because the readings are noisy, the force
+channels first pass through a causal moving average (`encoding.smooth_samples`); the
+per-pin offset has no effect, since only changes are encoded.
 
 To swap in another simulator (e.g. a MuJoCo soft body), produce an `.npz` with the
 same keys; the baseline and the encoder only read this file.
 
 ## Physics baseline
 
-Per pin, a straight line `F = a * (d - h_i)` is fitted to the in-contact samples
-(force above `detect_sigma * noise_sigma`). The slope is `F_i / (d - h_i)`, the
-effective stiffness; `h_i` comes from the fit, not from the ground truth. The series
+Per pin, a ramp `reading = b + a * max(d - h, 0)` is fitted over a grid of candidate
+contact travels `h`; a pin counts as touching only if its ramp is `detect_sigma` noise
+sigmas strong. The zero level `b` is then the mean reading before contact and a straight
+line through the samples after contact gives the slope and `h_i`. The slope is
+`F_i / (d - h_i)`, the effective stiffness; nothing comes from the ground truth. The series
 formula is inverted to get `k_f,i`, and the fruit stiffness is the travel-weighted mean
 `sum (d - h_i) k_f,i / sum (d - h_i)`. Two thresholds on that value (fitted on train)
 give the class. A pin is flagged as a soft spot when its `k_f,i` is below a ratio
@@ -161,11 +189,21 @@ this using only the first 20-100 % of the travel after both-finger contact.
 | `fruit.soft_spots.probability`, `radius_mm`, `factor` | 0.4, 4-8 mm, 0.2-0.5 | soft-spot prevalence, size, softening |
 | `fruit.viscoelastic.tau_s` | 0.03 s | relaxation time from a hold test |
 | `closing.open_gap_mm`, `slow_zone_gap_mm` | 56, 48 mm | gripper opening and where the slow zone starts |
-| `closing.fast_speed_mm_s`, `slow_speed_mm_s` | 50, 10 mm/s per finger | closing speeds |
+| `closing.fast_speed_mm_s`, `slow_speed_mm_s` | 10, 1 mm/s per finger | closing speeds |
 | `closing.extra_travel_mm` | 2 mm | squeeze depth after both-finger contact |
-| `closing.hold_s`, `sample_rate_hz` | 0.25 s, 1 kHz | hold time, sensor rate |
-| `sensor.noise_sigma_N` | 0.01 N | per-pin force noise |
-| `sensor.counts.gain_counts_per_N`, `offset_counts`, `gap0_mm` | 1000, 2000, 12 mm | sensor calibration curve |
+| `closing.hold_s` | 0.5 s | hold time |
+| `sensor.drift_sigma_N_per_s` | 0.03 N/s | baseline drift during a grasp |
+| `sensor.counts.nonlinearity`, `gap0_mm` | linear, 12 mm | shape of the counts-vs-displacement curve |
+
+Rough values taken from one hand-pressed single-pin log (tagged `MEASURED` in the
+config); redo them with a calibration run at known displacements or loads:
+
+| Config key | Current value | Basis |
+|---|---|---|
+| `sensor.sample_rate_hz` | 40 Hz | log averaged 39 Hz |
+| `sensor.noise_sigma_N` | 0.11 N | 44 counts at 400 counts/N |
+| `sensor.offset_sigma_N` | 0.7 N | signal stayed 0.66 N (std) higher after each release |
+| `sensor.counts.gain_counts_per_N`, `offset_counts` | 400, 50670 | median press 2000 counts, assumed to be a full 10 mm stroke (5 N) |
 | `force_budget.widths_mm`, `length_to_width`, `taper` | 25 / 32.5 / 40 mm, 1.15, 0.3 | representative fruit for the budget |
 
 Fixed by the brief rather than placeholders: `k_s = 0.5 N/mm`, 5 x 5 pins at 6 mm

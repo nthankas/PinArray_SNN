@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np  # noqa: E402
 
-from encoding.delta import delta_encode, grasp_thresholds  # noqa: E402
+from encoding.delta import encode_grasps, grasp_thresholds  # noqa: E402
 from sim.config import load_config, resolve  # noqa: E402
 from sim.dataset import load_dataset  # noqa: E402
 from sim.plotstyle import INK, MUTED, apply_style, plt  # noqa: E402
@@ -37,7 +37,7 @@ def plot_rasters(data: dict, spikes: np.ndarray, out: Path) -> None:
     for c, (ax, name) in enumerate(zip(axes, names)):
         i = int(data["train_idx"][np.argmax(data["y"][data["train_idx"]] == c)])
         n = int(data["lengths"][i])
-        t_ms = 1e3 * data["t"][:n]
+        t_ms = data["t"][:n]            # seconds (name kept short; axis label says s)
         tt, ch = np.nonzero(spikes[i, :n])
         on = ch < n_sig
         ax.scatter(t_ms[tt[on]], ch[on], s=16, marker="|", color=C_ON, lw=1.0, label="ON spikes")
@@ -70,7 +70,7 @@ def plot_rasters(data: dict, spikes: np.ndarray, out: Path) -> None:
         ax.grid(False)
         ax.set_title(f"{name}  ({len(tt)} spikes, k_f = {data['fruit_k_f_base'][i]:.2f} N/mm)",
                      loc="left", pad=20)
-    axes[-1].set_xlabel("time since start of recording [ms]")
+    axes[-1].set_xlabel("time since start of recording [s]")
     fig.legend(*axes[0].get_legend_handles_labels(), loc="upper right", ncol=2, markerscale=2.0, fontsize=9)
     fig.suptitle("Delta-encoded spike rasters, one grasp per class", fontsize=12, fontweight="bold")
     fig.tight_layout()
@@ -91,7 +91,7 @@ def main() -> None:
 
     thr = grasp_thresholds(cfg, data["X"].shape[2] - 1)
     t0 = time.time()
-    spikes = delta_encode(data["X"], thr, data["lengths"])
+    spikes = encode_grasps(data["X"], data["lengths"], cfg)
     out.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(out, spikes=spikes, thresholds=thr, **{k: data[k] for k in COPY_KEYS})
 
@@ -103,7 +103,8 @@ def main() -> None:
     pre = sum(int(spikes[i, :first[i]][:, force_ch].sum()) for i in range(len(spikes)))
     rate = pre / max(int(first.sum()) * (n_sig - 1), 1) / float(data["dt"])     # ON + OFF, per pin
     print(f"Encoded {spikes.shape} in {time.time() - t0:.1f} s -> {out} ({out.stat().st_size / 1e6:.0f} MB)")
-    print(f"thresholds: force {thr[0]:.3f} N, travel {thr[-1]:.3f} mm")
+    print(f"thresholds: force {thr[0]:.3f} N (after a {cfg['encoding']['smooth_samples']}-sample "
+          f"moving average), travel {thr[-1]:.3f} mm")
     print(f"spikes per grasp: mean {per_grasp.mean():.0f}, min {per_grasp.min()}, max {per_grasp.max()} "
           f"(density {spikes.mean():.2%})")
     names = [str(n) for n in data["class_names"]]

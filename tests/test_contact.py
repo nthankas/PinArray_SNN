@@ -104,12 +104,25 @@ def test_closing_profile(cfg):
     t, d, hold = closing_profile(15.0, cfg)
     assert d[0] == 0.0 and d[-1] == pytest.approx(15.0)
     assert (np.diff(d) >= 0).all()
-    v = np.diff(d) * c["sample_rate_hz"]
+    v = np.diff(d) * c["sim_rate_hz"]
     assert v.max() == pytest.approx(c["fast_speed_mm_s"])
     d_slow = (c["open_gap_mm"] - c["slow_zone_gap_mm"]) / 2
     in_slow = (d[:-1] > d_slow + 0.1) & (d[1:] < 15.0 - 0.1)
     np.testing.assert_allclose(v[in_slow], c["slow_speed_mm_s"])
-    assert (len(t) - 1 - hold) / c["sample_rate_hz"] == pytest.approx(c["hold_s"], abs=2e-3)
+    assert (len(t) - 1 - hold) / c["sim_rate_hz"] == pytest.approx(c["hold_s"], abs=2e-3)
+
+
+def test_sensor_samples_the_physics(cfg):
+    """The recording is the 1 kHz physics sampled at the sensor rate, starting before first contact."""
+    h, k_f = np.full(50, 12.0), np.full(50, 0.4)
+    sim = simulate_grasp(cfg, h, k_f, rng_noise=None)
+    fs = cfg["sensor"]["sample_rate_hz"]
+    np.testing.assert_allclose(np.diff(sim["t"]), 1.0 / fs, atol=1e-9)
+    first = sim["finger_contact_idx"].min()
+    assert first == pytest.approx(cfg["closing"]["pre_contact_s"] * fs, abs=1)
+    assert (sim["force_clean"][:first] == 0).all() and (sim["force_clean"][first + 1] > 0).all()
+    k_eff = series_stiffness(cfg["gripper"]["k_s"], 0.4)
+    np.testing.assert_allclose(sim["force_clean"][-1], k_eff * (sim["d"][-1] - 12.0), rtol=1e-9)
 
 
 def test_both_contact_is_later_finger(cfg):

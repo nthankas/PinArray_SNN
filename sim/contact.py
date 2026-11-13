@@ -133,11 +133,11 @@ def pin_response_kelvin_voigt(g, k_f, k_s: float, stroke: float, tau: float, dt:
 def closing_profile(d_stop: float, cfg: dict):
     """Per-finger travel vs time: fast approach, slow zone, stop at d_stop, hold.
 
-    Returns (t [T], d [T], hold_start_idx). Both fingers follow the same d(t)
-    (symmetric closing).
+    Returns (t [T], d [T], hold_start_idx) at the physics rate `sim_rate_hz`.
+    Both fingers follow the same d(t) (symmetric closing).
     """
     c = cfg["closing"]
-    fs = float(c["sample_rate_hz"])
+    fs = float(c["sim_rate_hz"])
     d_slow = max((c["open_gap_mm"] - c["slow_zone_gap_mm"]) / 2.0, 0.0)
     t_fast = min(d_stop, d_slow) / c["fast_speed_mm_s"]
     t_stop = t_fast + max(d_stop - d_slow, 0.0) / c["slow_speed_mm_s"]

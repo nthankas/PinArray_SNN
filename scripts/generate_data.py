@@ -31,25 +31,27 @@ def plot_sanity(data: dict, out: Path) -> None:
         n = int(data["lengths"][i])
         d = data["X"][i, :n, -1]
         d_both = d[data["both_contact_idx"][i]]
+        n_zero = max(int(data["finger_contact_idx"][i].min()) // 2, 1)      # untouched samples
+        zeroed = data["X"][i, :n, :-1] - data["X"][i, :n_zero, :-1].mean(axis=0)
         for p in range(n_pins):
             if data["contact_idx"][i, p] < 0:
                 continue
             finger = "left" if p < n_pins // 2 else "right"
             soft = bool(data["soft_mask"][i, p])
-            ax.plot(d - d_both, data["X"][i, :n, p], color=FINGER_COLORS[finger],
+            ax.plot(d - d_both, zeroed[:, p], color=FINGER_COLORS[finger],
                     lw=1.0, alpha=0.75, ls="--" if soft else "-")
         ax.axvline(0.0, color=INK, lw=1.0, ls=":")
         ax.set_title(f"{name}: k_f = {data['fruit_k_f_base'][i]:.2f} N/mm, "
                      f"width {data['fruit_width'][i]:.0f} mm")
         ax.set_xlabel("finger travel after both-finger contact [mm]")
-    axes[0].set_ylabel("sensed pin force [N]")
+    axes[0].set_ylabel("pin reading, zeroed before contact [N]")
     handles = [plt.Line2D([], [], color=FINGER_COLORS["left"], lw=2, label="left-finger pins"),
                plt.Line2D([], [], color=FINGER_COLORS["right"], lw=2, label="right-finger pins"),
                plt.Line2D([], [], color=INK, lw=1, ls="--", label="pin on a soft spot"),
                plt.Line2D([], [], color=INK, lw=1, ls=":", label="both fingers in contact")]
     fig.legend(handles=handles, loc="lower center", ncol=4, bbox_to_anchor=(0.5, -0.07))
-    fig.suptitle("Sanity check: pin forces vs finger travel (the drop at the end is relaxation during the hold)",
-                 fontsize=11)
+    fig.suptitle("Sanity check: pin readings vs finger travel, touching pins only (sensor noise, drift and "
+                 "40 Hz sampling included)", fontsize=11)
     fig.tight_layout()
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out)
@@ -90,13 +92,11 @@ def main() -> None:
     print(f"corr(label, width) = {r:+.3f}   pins touching per grasp: mean {touched.sum(1).mean():.1f}"
           f"   grasps with a touched soft spot: {(data['soft_mask'].sum(1) > 0).mean():.1%}")
 
-    # Peak squeeze force actually reached (larger finger's sum of sensed pin forces at the end of closing).
+    # Peak squeeze force actually reached (larger finger's sum of true pin forces at the end of closing).
     # Unlike the force-budget script this includes the fruit's x offset: the fruit is fixed in
     # space, so the finger that touches first travels further than `extra_travel_mm`.
     limit = cfg["force_budget"]["bruise_threshold_N"]
-    half = (data["X"].shape[2] - 1) // 2
-    at_stop = data["X"][np.arange(len(data["y"])), data["hold_start_idx"], :-1]
-    peak = np.maximum(at_stop[:, :half].sum(axis=1), at_stop[:, half:].sum(axis=1))
+    peak = data["peak_fruit_force"]
     print(f"peak total force on the fruit at the end of closing (bruise threshold {limit:g} N):")
     for c, n in enumerate(names):
         pk = peak[data["y"] == c]
