@@ -1,17 +1,23 @@
-# PinArraySNN — fruit firmness from a pin-array gripper (simulation, stage 1)
+# PinArraySNN — fruit firmness from a pin-array gripper (simulation)
 
 Simulates a parallel gripper whose two fingers each carry a 5 x 5 array of
-spring-loaded pins closing on a strawberry, and builds everything needed before
-the neural networks: a simple physics simulator, a force-budget check, a
-physics-only baseline classifier and a delta spike encoder.
-
-No neural networks yet. The dataset format is the interface they will plug into.
+spring-loaded pins closing on a strawberry. Contains a simple physics simulator, a
+force-budget check, a physics-only baseline, a delta spike encoder, and two learned
+models (an LSTM and a spiking network) that estimate fruit firmness from the pin
+signals.
 
 ## Setup
 
 ```bash
-pip install -r requirements.txt     # numpy, scipy, matplotlib, pyyaml (config only), pytest
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
 ```
+
+The simulator, baseline and encoder need only numpy, scipy, matplotlib and pyyaml.
+`torch` and `snntorch` are needed for `models/` only. If `torch.cuda.is_available()` is
+false on a machine with an NVIDIA GPU, the default torch build is newer than the GPU
+driver: install the build for the driver's CUDA version instead, e.g.
+`pip install torch --index-url https://download.pytorch.org/whl/cu129 --extra-index-url https://pypi.org/simple`.
 
 Every parameter lives in [config.yaml](config.yaml). Values tagged `PLACEHOLDER`
 are guesses waiting for measurements (listed at the bottom of this file).
@@ -19,7 +25,7 @@ Everything is seeded: the same config gives bit-identical data.
 
 ## Run
 
-Run from the project root, in this order (steps 3 and 4 need the dataset from step 1):
+Run from the project root, in this order (steps 3 to 5 need the dataset from step 1):
 
 | Step | Command | Output |
 |---|---|---|
@@ -27,6 +33,8 @@ Run from the project root, in this order (steps 3 and 4 need the dataset from st
 | 2. Force budget | `python scripts/force_budget.py` | `outputs/force_budget.png`, `outputs/force_budget_ks_sweep.png`, `outputs/force_budget.json` |
 | 3. Physics baseline | `python scripts/run_physics_baseline.py` | `outputs/baseline_accuracy_vs_travel.png`, `outputs/baseline_results.json` |
 | 4. Spike encoding + rasters | `python scripts/encode_and_plot.py` | `data/spikes.npz`, `outputs/spike_rasters.png` |
+| 5. Train the LSTM / the SNN | `python scripts/train_model.py --model lstm` (or `snn`) | `outputs/<model>_results.json`, `outputs/<model>.pt` |
+| 6. Compare the three methods | `python scripts/compare_models.py` | `outputs/model_comparison.png` |
 | Tests | `python -m pytest` | |
 | Real sensor log summary (optional) | `python scripts/analyze_sensor_log.py [log.csv]` | printed numbers, `outputs/sensor_log.png` |
 
@@ -47,7 +55,10 @@ sim/sensor.py        force noise, force -> raw counts
 sim/dataset.py       single-grasp simulation, dataset generation, save/load
 baselines/physics.py series-formula inversion, thresholds, soft-spot flagging
 encoding/delta.py    ON/OFF delta spike encoding
-scripts/             the four entry points above
+models/data.py       model inputs, targets, pin symmetries
+models/nets.py       the LSTM and the SNN
+models/train.py      training loop and evaluation shared by both
+scripts/             the entry points above
 tests/               unit tests
 ```
 
@@ -165,7 +176,10 @@ travel), 51-101 = OFF (same order), plus `thresholds` and the labels, splits and
 contact indices copied from the dataset. A signal spikes when it has changed by more
 than its threshold since its last spike. Because the readings are noisy, the force
 channels first pass through a causal moving average (`encoding.smooth_samples`); the
-per-pin offset has no effect, since only changes are encoded.
+per-pin offset has no effect, since only changes are encoded. The force threshold is
+one sigma of the smoothed noise, so noise alone fires each pin about 3 times a second,
+ON and OFF alike; the signal is the surplus of ON over OFF spikes. A threshold four
+times higher looks cleaner but throws the signal away with the noise.
 
 To swap in another simulator (e.g. a MuJoCo soft body), produce an `.npz` with the
 same keys; the baseline and the encoder only read this file.
@@ -194,6 +208,39 @@ Two things make soft-spot detection work at all with the measured sensor noise:
   before contact and holds for 1 s.
 - **Pins are compared with the whole fruit, not just their neighbours**, and each pin's
   own uncertainty is taken into account. A neighbour-only ratio test was far too noisy.
+
+## Learned models
+
+Both models estimate the fruit's log firmness at every time step; the ripeness class is
+read off the estimate with the config's class edges. They share one layout
+([models/nets.py](models/nets.py)): the same small recurrent network runs on every pin
+(that pin's signal plus the finger travel), the pins are pooled, and a readout gives the
+estimate. Sharing weights across pins is what lets them handle fruit positions outside
+the training range.
+
+- **LSTM**: reads the readings directly, each pin zeroed on its first second.
+- **SNN**: leaky integrate-and-fire neurons (snnTorch, surrogate gradient) reading the
+  delta spikes. The output is the membrane potential of a neuron without a threshold.
+
+Training ([models/train.py](models/train.py)) takes the loss at the cut index of all five
+travel fractions at once, mirrors the pin grid at random (firmness does not depend on
+orientation), and keeps the weights with the lowest validation loss. Hyperparameters are
+under `models` in the config.
+
+Test split, one training run each (450 grasps, so about 1.5 points of sampling error):
+
+| Travel used | Baseline accuracy | LSTM accuracy | Baseline firmness error | LSTM firmness error |
+|---|---|---|---|---|
+| 20 % | 84.0 % | 83.3 % | 15.2 % | 16.4 % |
+| 40 % | 84.4 % | 88.4 % | 14.1 % | 14.5 % |
+| 60 % | 85.8 % | 88.9 % | 12.8 % | 12.9 % |
+| 80 % | 89.1 % | 90.0 % | 10.7 % | 11.7 % |
+| 100 % | 93.1 % | 90.2 % | 7.0 % | 10.3 % |
+
+The LSTM is level with the baseline for most of the squeeze and behind it once the hold
+is included. The baseline inverts the simulator's own formula, so this simulator favours
+it. The SNN has not had a full training run yet; a 15-epoch trial reached 84 % at full
+travel.
 
 ## PLACEHOLDER values to replace with measurements
 

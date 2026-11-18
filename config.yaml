@@ -144,6 +144,20 @@ baseline:
 # -----------------------------------------------------------------------------
 encoding:
   smooth_samples: 16          # causal moving average applied to the force channels before encoding (1 = off)
-  force_threshold_sigma: 1.0  # force-channel delta threshold = this * noise_sigma_N (raw, unsmoothed sigma)
+  force_threshold_sigma: 0.25 # force-channel delta threshold = this * noise_sigma_N (raw, unsmoothed sigma).
+                              #   0.25 is one sigma of the smoothed noise. At 1.0 the threshold was coarser than
+                              #   the noise and nearly all force spikes were noise spikes; the SNN learned nothing.
   travel_threshold_mm: 0.05   # travel-channel delta threshold
   path: data/spikes.npz
+
+# -----------------------------------------------------------------------------
+# Learned models (LSTM and SNN); see models/
+# -----------------------------------------------------------------------------
+models:
+  zero_samples: 40            # LSTM input: each pin is zeroed on the mean of its first samples (1 s)
+  force_scale_N: 0.5          # LSTM input: readings are divided by this
+  travel_scale_mm: 5.0        # LSTM input: travel since the start is divided by this
+  weight_decay: 0.0001
+  log_every: 10               # print the losses every this many epochs
+  lstm: {hidden: 48, epochs: 150, batch_size: 64, lr: 0.001}   # at 0.003 training collapsed to a constant output
+  snn:  {hidden: 64, epochs: 80, batch_size: 128, lr: 0.003}   # larger batch: the SNN is stepped in Python

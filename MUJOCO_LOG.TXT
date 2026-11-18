@@ -1,0 +1,4 @@
+WARNING Wed Nov 18 14:02:12 2026: Flex stiffness is too ill-conditioned for the effective-metric block preconditioner: the M+K solve ran out of iterations at a relative residual of 5.78e-04 and qacc_smooth is under-converged. Reported as a singular inertia below, because M+K is the effective inertia.
+
+WARNING Wed Nov 18 14:02:12 2026: Inertia matrix is too close to singular, or the effective-metric solve failed to converge, at DOF 834. Check model. Time = 1.0080.
+

@@ -3,3 +3,5 @@ scipy
 matplotlib
 pyyaml   # only to read config.yaml
 pytest
+torch    # models/ only; pick the build that matches your GPU driver (see README)
+snntorch # models/ only

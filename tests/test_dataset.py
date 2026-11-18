@@ -136,11 +136,12 @@ def test_delta_encoding_of_grasps(cfg, data):
     s = encode_grasps(data["X"][sub], data["lengths"][sub], cfg)
     assert s.shape == (200, data["X"].shape[1], 102)
     touched = data["contact_idx"][sub] >= 0
-    on = s[:, :, :50].sum(axis=1)
+    net = s[:, :, :50].sum(axis=1).astype(int) - s[:, :, 51:101].sum(axis=1)
     for i in range(200):
         assert s[i, data["lengths"][sub][i]:].sum() == 0               # nothing in the padding
-    # touched pins produce far more ON spikes than untouched ones (noise and drift only)
-    assert on[touched].mean() > 3 * on[~touched].mean()
+    # Noise fires ON and OFF spikes alike, so the signal is the surplus of ON over OFF:
+    # clearly positive on touched pins, about zero on untouched ones (noise and drift only).
+    assert net[touched].mean() > 3 and net[touched].mean() > 5 * abs(net[~touched].mean())
     # the per-pin offset must not matter: delta encoding only sees changes
     shifted = data["X"][sub].copy()
     shifted[:, :, :50] += 3.0
