@@ -7,7 +7,7 @@ import pytest
 from baselines.physics import estimate_pin_stiffness, fruit_stiffness, run_at_fraction, travel_cut_indices
 from encoding.delta import delta_encode, encode_grasps, smooth_causal
 from sim.config import load_config
-from sim.dataset import generate_dataset
+from sim.dataset import class_bands_rel, generate_dataset
 from sim.sensor import force_to_counts
 
 
@@ -78,10 +78,15 @@ def test_test_split_is_held_out(cfg, data):
 
 def test_stiffness_bands(cfg, data):
     f = cfg["fruit"]
+    bands = class_bands_rel(cfg)
     for c, name in enumerate(f["class_names"]):
-        lo, hi = np.array(f["k_f_bands_rel"][name]) * f["k_f_reference"]
+        lo, hi = np.array(bands[name]) * f["k_f_reference"]
         k = data["fruit_k_f_base"][data["y"] == c]
         assert k.min() >= lo - 1e-6 and k.max() <= hi + 1e-6
+    # the classes tile the firmness range: stiffest first, no gap between neighbours
+    assert bands["unripe"][0] == bands["ripe"][1] and bands["ripe"][0] == bands["overripe"][1]
+    k_rel = data["fruit_k_f_base"] / f["k_f_reference"]
+    assert k_rel.min() >= f["k_f_range_rel"][0] - 1e-6 and k_rel.max() <= f["k_f_range_rel"][1] + 1e-6
     # soft-spot pins are softer than the fruit's base stiffness
     soft = data["soft_mask"] == 1
     ratio = data["k_f_true"][soft] / np.broadcast_to(data["fruit_k_f_base"][:, None], soft.shape)[soft]

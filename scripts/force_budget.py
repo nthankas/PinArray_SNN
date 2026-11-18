@@ -21,6 +21,7 @@ import numpy as np  # noqa: E402
 
 from sim.config import load_config, resolve  # noqa: E402
 from sim.contact import contact_travel, pin_response_elastic  # noqa: E402
+from sim.dataset import class_bands_rel  # noqa: E402
 from sim.geometry import Fruit, pin_grid  # noqa: E402
 from sim.plotstyle import ALERT, MUTED, apply_style, class_color, plt  # noqa: E402
 
@@ -55,8 +56,9 @@ def main() -> None:
     extra = cfg["closing"]["extra_travel_mm"]
     names, widths = fr["class_names"], fb["widths_mm"]
     travel = np.linspace(0.0, fb["max_travel_mm"], 1001)
-    rel = {n: {"soft end": fr["k_f_bands_rel"][n][0], "mid": float(np.mean(fr["k_f_bands_rel"][n])),
-               "stiff end": fr["k_f_bands_rel"][n][1]} for n in names}
+    bands = class_bands_rel(cfg)
+    rel = {n: {"soft end": bands[n][0], "mid": float(np.sqrt(bands[n][0] * bands[n][1])),   # log-uniform: median
+               "stiff end": bands[n][1]} for n in names}
     k_abs = lambda n, which: rel[n][which] * fr["k_f_reference"]  # noqa: E731
 
     apply_style()
@@ -125,8 +127,11 @@ def main() -> None:
         ax.plot(k_sweep, mid, color=col, marker="o", ms=4, label=n)
     for j, k in enumerate(k_sweep):
         if j % 2 == 0:
-            cells = [f"{sweep[n][widths.index(w_mid), j]:6.2f} [{np.nanmin(sweep[n][:, j]):5.2f}-"
-                     f"{np.nanmax(sweep[n][:, j]):5.2f}]" for n in names]
+            cells = []
+            for n in names:
+                col = sweep[n][:, j]
+                lo, hi = (np.nanmin(col), np.nanmax(col)) if np.isfinite(col).any() else (np.nan, np.nan)
+                cells.append(f"{sweep[n][widths.index(w_mid), j]:6.2f} [{lo:5.2f}-{hi:5.2f}]")
             print(f"{k:6.2f} | " + " | ".join(f"{c:^22s}" for c in cells))
     ax.axvline(k_s0, color=MUTED, lw=1.0, ls=":")
     ax.text(k_s0, fb["max_travel_mm"] * 1.04, f" nominal k_s = {k_s0:g}", color=MUTED, va="top", fontsize=9)

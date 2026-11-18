@@ -14,10 +14,11 @@ Dataset format (.npz), N grasps, P = 50 pins, T = longest grasp (zero padded):
     both_contact_idx   [N]        int32    later of the two finger contacts
     hold_start_idx     [N]        int32    index at which closing stops and the hold begins
     peak_fruit_force   [N]        float32  true total force on the fruit when closing stops [N]
-    y                  [N]        int8     ripeness class id (see class_names)
+    y                  [N]        int8     ripeness class id (see class_names), derived from fruit_k_f_base
     soft_mask          [N, 50]    uint8    1 if the pin touched the fruit inside a soft patch
     k_f_true           [N, 50]    float32  true local flesh stiffness [N/mm] (NaN = ray misses)
-    fruit_*            [N, ...]            width, length, taper, offset(3), tilt(2), k_f_base, n_patches
+    fruit_*            [N, ...]            width, length, taper, offset(3), tilt(2), n_patches, and
+                                           k_f_base = the fruit's firmness [N/mm] (the regression target)
     split              [N]        int8     0 train, 1 val, 2 test
     train_idx / val_idx / test_idx         index arrays for the three splits
     pin_yz             [25, 2]             pin centres on a finger face [mm]
@@ -52,20 +53,39 @@ def grasp_is_valid(cfg: dict, h: np.ndarray) -> bool:
     return d_stop < cfg["closing"]["open_gap_mm"] / 2.0 - 1.0
 
 
-def sample_stiffness(rng: np.random.Generator, cfg: dict, label: int, fruit: Fruit, pts: np.ndarray):
-    """Per-pin flesh stiffness for a fruit of the given ripeness class.
-
-    Returns (k_f_base, k_f [2P] with NaN on misses, in_patch [2P] bool).
-    """
+def class_bands_rel(cfg: dict) -> dict:
+    """Relative stiffness band [lo, hi] of each ripeness class, from the range and the class edges."""
     f = cfg["fruit"]
-    band = f["k_f_bands_rel"][f["class_names"][label]]
-    k_base = f["k_f_reference"] * rng.uniform(*band)
-    pv = f["point_variation"]
+    edges = [f["k_f_range_rel"][0], *f["class_edges_rel"], f["k_f_range_rel"][1]]
+    names = f["class_names"]                 # stiffest first
+    if len(edges) != len(names) + 1 or np.any(np.diff(edges) <= 0):
+        raise ValueError("class_edges_rel must be increasing, inside k_f_range_rel, one fewer than the classes")
+    return {name: [edges[len(names) - 1 - i], edges[len(names) - i]] for i, name in enumerate(names)}
+
+
+def ripeness_class(cfg: dict, k_rel):
+    """Class id of a relative firmness (scalar or array). Class 0 is the stiffest."""
+    edges = np.asarray(cfg["fruit"]["class_edges_rel"], dtype=float)
+    return len(edges) - np.searchsorted(edges, k_rel, side="right")
+
+
+def sample_firmness(rng: np.random.Generator, cfg: dict) -> float:
+    """Fruit base stiffness [N/mm], log-uniform over the configured range."""
+    f = cfg["fruit"]
+    return float(f["k_f_reference"] * np.exp(rng.uniform(*np.log(f["k_f_range_rel"]))))
+
+
+def sample_stiffness(rng: np.random.Generator, cfg: dict, k_base: float, fruit: Fruit, pts: np.ndarray):
+    """Per-pin flesh stiffness for a fruit of base stiffness k_base.
+
+    Returns (k_f [2P] with NaN on misses, in_patch [2P] bool).
+    """
+    pv = cfg["fruit"]["point_variation"]
     variation = np.clip(rng.normal(0.0, pv, size=len(pts)), -3 * pv, 3 * pv)
     hit = np.isfinite(pts[:, 0])
     factor, in_patch = fruit.patch_factor(np.nan_to_num(pts))
     k_f = np.where(hit, k_base * (1.0 + variation) * factor, np.nan)
-    return k_base, k_f, in_patch & hit
+    return k_f, in_patch & hit
 
 
 def simulate_grasp(cfg: dict, h: np.ndarray, k_f: np.ndarray,
@@ -148,14 +168,14 @@ def _split_sizes(n: int, fractions) -> list[int]:
 def generate_grasp(cfg: dict, index: int, split: str, pin_yz: np.ndarray) -> dict:
     """Generate grasp number `index`. Fully determined by (cfg.seed, index).
 
-    Independent random streams are used for the label, the geometry, the
-    stiffness field and the noise, so the ripeness label carries no
-    information about size, shape or pose.
+    Independent random streams are used for the firmness, the geometry, the
+    stiffness field and the noise, so firmness (and the ripeness label derived
+    from it) carries no information about size, shape or pose.
     """
     seed = int(cfg["seed"])
     rng_label, rng_geom, rng_stiff, rng_noise = (np.random.default_rng([seed, index, s]) for s in range(4))
-    n_classes = len(cfg["fruit"]["class_names"])
-    label = int(rng_label.integers(n_classes))
+    k_base = sample_firmness(rng_label, cfg)
+    label = int(ripeness_class(cfg, k_base / cfg["fruit"]["k_f_reference"]))
 
     ranges_key = "heldout" if split == "test" else "train"
     for _ in range(_MAX_RESAMPLE):          # reject fruits a finger would miss entirely
@@ -167,7 +187,7 @@ def generate_grasp(cfg: dict, index: int, split: str, pin_yz: np.ndarray) -> dic
         raise RuntimeError("could not sample a graspable fruit; check the config ranges")
 
     add_soft_patches(rng_stiff, cfg, fruit)
-    k_base, k_f, in_patch = sample_stiffness(rng_stiff, cfg, label, fruit, pts)
+    k_f, in_patch = sample_stiffness(rng_stiff, cfg, k_base, fruit, pts)
     sim = simulate_grasp(cfg, h, k_f, rng_noise)
     sim.update(label=label, h=h, k_f=k_f, k_f_base=k_base, fruit=fruit,
                soft_mask=in_patch & (sim["contact_idx"] >= 0))

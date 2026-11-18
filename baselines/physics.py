@@ -207,9 +207,8 @@ def fruit_stiffness(k_f: np.ndarray, travel: np.ndarray) -> np.ndarray:
 # Ripeness thresholds
 # --------------------------------------------------------------------------- #
 def stiffness_order(cfg: dict) -> np.ndarray:
-    """Class ids sorted from softest to stiffest (from the config bands)."""
-    f = cfg["fruit"]
-    return np.argsort([np.mean(f["k_f_bands_rel"][name]) for name in f["class_names"]])
+    """Class ids sorted from softest to stiffest (the config lists them stiffest first)."""
+    return np.arange(len(cfg["fruit"]["class_names"]))[::-1]
 
 
 def fit_thresholds(k: np.ndarray, y: np.ndarray, order: np.ndarray, max_candidates: int = 512) -> np.ndarray:

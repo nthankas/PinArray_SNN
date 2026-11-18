@@ -31,7 +31,7 @@ Run from the project root, in this order (steps 3 and 4 need the dataset from st
 | Real sensor log summary (optional) | `python scripts/analyze_sensor_log.py [log.csv]` | printed numbers, `outputs/sensor_log.png` |
 
 `generate_data.py` takes `--n`, `--seed`, `--out`; every script takes `--config`.
-3000 grasps generate in about 20 s. The dataset is about 240 MB (3000 x 388 x 51 float32).
+3000 grasps generate in about 30 s. The dataset is about 240 MB (3000 x 387 x 51 float32).
 
 The sensor values in the config (sample rate, noise, offset, counts gain) come from one
 real single-pin CapSense log, summarised by `analyze_sensor_log.py`. The log itself is
@@ -78,10 +78,16 @@ there.) The **sensed** force is `k_s * x_i` — the sensor measures pin displace
 so it saturates at `k_s * stroke` while the force on the fruit keeps rising. The dataset
 stores the sensed force.
 
-**Flesh stiffness.** Each class has a band of `k_f` relative to `k_f_reference`
-(0.5 N/mm, the nominal `k_s`); a fruit draws one base value, each contact point varies
-by a few percent, and soft patches multiply `k_f` locally. The reference is absolute so
-that sweeping `k_s` in the force budget does not change the fruit.
+**Flesh stiffness.** Each fruit draws one firmness `k_f`, log-uniform over
+`k_f_range_rel` times `k_f_reference` (0.5 N/mm, the nominal `k_s`), i.e. 0.075 to
+1.5 N/mm. Each contact point varies by a few percent, and soft patches multiply `k_f`
+locally. The reference is absolute so that sweeping `k_s` in the force budget does not
+change the fruit.
+
+**Targets.** The firmness is the primary target (`fruit_k_f_base`, a number). The
+ripeness class `y` is derived from it with two edges (`class_edges_rel`): the classes
+tile the firmness range with no gap, so a fruit near an edge can only be classified as
+well as its firmness can be estimated.
 
 **Viscoelasticity** (on by default). Kelvin-Voigt damper `c_i = tau * k_f,i` in
 parallel with each flesh spring. Force is slightly higher while closing and relaxes to
@@ -106,7 +112,7 @@ closing is slow (1 mm/s) and why the baseline fits whole ramps instead of thresh
 samples.
 
 **Simplifications to keep in mind.**
-- Contact is ray-cast from the pin centre; the 3 mm pin diameter is ignored.
+- Contact is ray-cast from the pin centre; the 4 mm tip diameter is ignored.
 - Winkler foundation: pins do not interact through the flesh.
 - The fruit does not move. With an x offset the first finger travels `2 * |offset_x|`
   further than the second before closing stops, so its force is higher than the
@@ -133,10 +139,11 @@ samples.
 | `both_contact_idx` | `[N]` | later of the two |
 | `hold_start_idx` | `[N]` | closing stops, hold begins |
 | `peak_fruit_force` | `[N]` | true total force on the fruit when closing stops [N] |
-| `y` | `[N]` | class id: 0 unripe, 1 ripe, 2 overripe (`class_names`) |
+| `y` | `[N]` | class id: 0 unripe, 1 ripe, 2 overripe (`class_names`), derived from `fruit_k_f_base` |
 | `soft_mask` | `[N, 50]` | 1 if the pin touched inside a soft patch |
 | `k_f_true` | `[N, 50]` | true local flesh stiffness [N/mm] |
-| `fruit_*` | | width, length, taper, offset (3), tilt (2), k_f_base, n_patches |
+| `fruit_k_f_base` | `[N]` | the fruit's firmness [N/mm]: the regression target |
+| `fruit_*` | | width, length, taper, offset (3), tilt (2), n_patches |
 | `split`, `train_idx`, `val_idx`, `test_idx` | | 70 / 15 / 15 split |
 | `pin_yz`, `k_s`, `noise_sigma`, `dt`, `config_yaml` | | metadata |
 
@@ -196,7 +203,8 @@ Two things make soft-spot detection work at all with the measured sensor noise:
 | `fruit.ranges.*.width_mm`, `length_mm` | 25-40, 30-45 mm overall | strawberry size distribution |
 | `fruit.ranges.*.offset_x/y/z_mm` | up to ±1 / ±3 / ±3 mm | grasp positioning error |
 | `fruit.taper`, `fruit.tilt_deg` | 0.15-0.45, ±8° | fruit shape and orientation spread |
-| `fruit.k_f_bands_rel` | unripe 1.5-3.0, ripe 0.5-1.0, overripe 0.15-0.4 (x 0.5 N/mm) | local flesh stiffness per ripeness class |
+| `fruit.k_f_range_rel` | 0.15-3.0 (x 0.5 N/mm) | softest and stiffest fruit flesh |
+| `fruit.class_edges_rel` | 0.41, 1.1 (x 0.5 N/mm) | firmness at which overripe becomes ripe, and ripe becomes unripe |
 | `fruit.point_variation` | 0.05 | point-to-point stiffness spread on one fruit |
 | `fruit.soft_spots.probability`, `radius_mm`, `factor` | 0.4, 4-8 mm, 0.2-0.5 | soft-spot prevalence, size, softening |
 | `fruit.viscoelastic.tau_s` | 0.03 s | relaxation time from a hold test |
@@ -218,5 +226,6 @@ config); redo them with a calibration run at known displacements or loads:
 | `sensor.counts.gain_counts_per_N`, `offset_counts` | 400, 50670 | median press 2000 counts, assumed to be a full 10 mm stroke (5 N) |
 | `force_budget.widths_mm`, `length_to_width`, `taper` | 25 / 32.5 / 40 mm, 1.15, 0.3 | representative fruit for the budget |
 
-Fixed by the brief rather than placeholders: `k_s = 0.5 N/mm`, 5 x 5 pins at 6 mm
-pitch, 30 mm face, 3 mm pins, 8 N bruise threshold.
+Taken from the finger CAD: 5 x 5 pins at 7.5 mm pitch, 4 mm tip collar on a 3 mm rod.
+`k_s = 0.5 N/mm` is the measured constant of the 0.4 x 5 x 30 mm spring. The 8 N bruise
+threshold is from the brief.

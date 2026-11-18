@@ -33,7 +33,7 @@ def plot_results(results: list[dict], out: Path, n_classes: int) -> None:
         ax1.plot(pct, acc, color=col, marker="o", ms=7, mec="white", mew=1.5, label=label)
         if split == "test":
             for x, a in zip(pct, acc):
-                ax1.annotate(f"{a:.1f}", (x, a), textcoords="offset points", xytext=(0, -15),
+                ax1.annotate(f"{a:.1f}", (x, a), textcoords="offset points", xytext=(0, 8),
                              ha="center", fontsize=9)
     ax1.axhline(100 / n_classes, color=MUTED, lw=1.0, ls=":")
     ax1.text(pct[0], 100 / n_classes + 1, "chance", color=MUTED, ha="left", fontsize=9)

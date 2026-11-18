@@ -19,7 +19,7 @@ def test_pin_grid(cfg):
     yz = pin_grid(cfg)
     assert yz.shape == (25, 2)
     np.testing.assert_allclose(yz.mean(axis=0), 0.0, atol=1e-12)          # centred on the face
-    np.testing.assert_allclose(np.unique(yz[:, 0]), [-12, -6, 0, 6, 12])
+    np.testing.assert_allclose(np.unique(yz[:, 0]), [-15, -7.5, 0, 7.5, 15])
     assert np.abs(yz).max() + cfg["gripper"]["pin_diameter_mm"] / 2 <= cfg["gripper"]["face_mm"] / 2
 
 
@@ -52,7 +52,7 @@ def test_missed_ray_has_zero_force(cfg):
     h, pts = contact_travel(fruit, pin_yz, cfg["closing"]["open_gap_mm"])
     miss = np.isnan(h)
     assert miss.any() and (~miss).any()
-    corner = np.all(np.abs(pin_yz) == 12.0, axis=1)
+    corner = np.all(np.abs(pin_yz) == np.abs(pin_yz).max(), axis=1)
     assert miss[:25][corner].all() and miss[25:][corner].all()
     assert np.isnan(pts[miss, 0]).all()
 
