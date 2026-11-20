@@ -137,7 +137,7 @@ baseline:
   fit_drift: true             # give each pin a straight-line drift term (needs pre_contact_s of a few seconds)
   soft_z_grid: [2.0, 3.0, 4.0, 5.0, 6.0, 8.0]     # candidate "standard errors below the fruit", picked on train
   soft_ratio_grid: [0.5, 0.6, 0.7, 0.8, 0.9]      # candidate "pin slope / fruit slope" limits, picked on train
-  travel_fractions: [0.2, 0.4, 0.6, 0.8, 1.0]
+  travel_fractions: [0.05, 0.1, 0.2, 0.4, 0.6, 0.8, 1.0]
 
 # -----------------------------------------------------------------------------
 # Spike encoding
@@ -158,6 +158,21 @@ models:
   force_scale_N: 0.5          # LSTM input: readings are divided by this
   travel_scale_mm: 5.0        # LSTM input: travel since the start is divided by this
   weight_decay: 0.0001
+  fraction_weights: [1, 1, 1, 1, 1, 1, 1]   # loss weight of each entry of baseline.travel_fractions. Doubling the
+                                            #   first three made the LSTM slightly worse at every cut (experiment 02).
   log_every: 10               # print the losses every this many epochs
-  lstm: {hidden: 48, epochs: 150, batch_size: 64, lr: 0.001}   # at 0.003 training collapsed to a constant output
-  snn:  {hidden: 64, epochs: 80, batch_size: 128, lr: 0.003}   # larger batch: the SNN is stepped in Python
+  # pool: how the pins are combined, "attention" (weighted average, weights computed by the model) or "mean".
+  #   Up to experiment 03 the LSTM used attention and the SNN the mean.
+  #   With the mean the LSTM's training collapsed and the SNN was much worse (experiment 04).
+  lstm: {hidden: 64, epochs: 150, batch_size: 48, lr: 0.001, pool: attention}   # at lr 0.003 training collapsed to a
+                                                                               #   constant output
+  snn:
+    hidden: 83                # about as many parameters as the LSTM
+    epochs: 150
+    batch_size: 48
+    lr: 0.001                 # at 0.003 training was unstable (experiment 02)
+    pool: attention
+    neuron: lif               # "lif", or "adlif" = with a slow adaptation variable (see models/nets.py)
+    bias: true                # false: no constant input to the spiking layers
+    init_rate: null           # with bias false: scale the starting weights until each layer fires about this
+                              #   many times per time step (e.g. 0.05). null = PyTorch's default starting weights

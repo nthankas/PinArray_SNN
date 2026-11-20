@@ -61,19 +61,49 @@ def test_lstm_inputs_ignore_pin_offset(cfg, data):
 
 def test_cuts_increase_with_travel(cfg, data):
     cuts = cut_table(data, cfg["baseline"]["travel_fractions"])
-    assert cuts.shape == (40, 5)
+    assert cuts.shape == (40, len(cfg["baseline"]["travel_fractions"]))
     assert (np.diff(cuts, axis=1) >= 0).all()
     assert (cuts[:, 0] >= data["both_contact_idx"]).all() and (cuts[:, -1] == data["lengths"] - 1).all()
 
 
-@pytest.mark.parametrize("kind", ["lstm", "snn"])
-def test_models_are_causal(cfg, data, kind):
+def test_snn_neuron_matches_snntorch():
+    """The neuron written out in PinSNN gives the same spikes and gradients as snntorch.Leaky."""
+    import snntorch as snn
+    from snntorch import surrogate
+
+    torch.manual_seed(0)
+    model = PinSNN(50, 6)
+    lif = snn.Leaky(beta=model.beta1.detach().clone(), learn_beta=True,
+                    spike_grad=surrogate.fast_sigmoid(slope=model.slope))
+    current = (2.0 * torch.rand(60, 3, 6)).requires_grad_()
+    m = s = mem = torch.zeros(3, 6)
+    ours, theirs = [], []
+    for step in range(60):
+        m = model.beta1.clamp(0, 1) * m + current[step] - s.detach()
+        s = model.spike(m)
+        spk, mem = lif(current[step], mem)
+        ours.append(s)
+        theirs.append(spk)
+    ours, theirs = torch.stack(ours), torch.stack(theirs)
+    assert 0.1 < ours.mean() < 0.9 and set(ours.unique().tolist()) == {0.0, 1.0}
+    assert torch.equal(ours, theirs)
+    g_ours, = torch.autograd.grad(ours.sum(), [current], retain_graph=True)
+    g_theirs, = torch.autograd.grad(theirs.sum(), [current])
+    np.testing.assert_allclose(g_ours, g_theirs, atol=1e-6)
+
+
+@pytest.mark.parametrize("kind,options", [
+    ("lstm", {"pool": "attention"}), ("lstm", {"pool": "mean"}),
+    ("snn", {"pool": "mean"}), ("snn", {"pool": "attention"}),
+    ("snn", {"pool": "attention", "neuron": "adlif", "bias": False}),
+])
+def test_models_are_causal(cfg, data, kind, options):
     """The output at time t must not change when later inputs change."""
     torch.manual_seed(0)
     if kind == "lstm":
-        model, x = PinLSTM(50, 8), torch.as_tensor(lstm_inputs(data, cfg)[:2, :120])
+        model, x = PinLSTM(50, 8, **options), torch.as_tensor(lstm_inputs(data, cfg)[:2, :120])
     else:
-        model, x = PinSNN(50, 8), torch.as_tensor(snn_inputs(data, cfg)[:2, :120])
+        model, x = PinSNN(50, 8, **options), torch.as_tensor(snn_inputs(data, cfg)[:2, :120])
     model.eval()
     changed = x.clone()
     changed[:, 80:] = torch.flip(changed[:, 80:], dims=[2])

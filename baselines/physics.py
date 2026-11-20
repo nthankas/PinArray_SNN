@@ -70,6 +70,12 @@ def travel_cut_indices(data: dict, fraction: float) -> np.ndarray:
     return np.minimum(cut, hold)
 
 
+def peak_force_at(data: dict, cut: np.ndarray) -> np.ndarray:
+    """Largest true force on the fruit from the start of each grasp up to its cut index [N]."""
+    running_max = np.maximum.accumulate(data["fruit_force"], axis=1)
+    return running_max[np.arange(len(cut)), cut]
+
+
 def _bounded(rate, limit: float = 1.0):
     """Drift rate [N per sample] with non-finite values zeroed and absurd ones clipped."""
     return np.clip(np.nan_to_num(rate, nan=0.0, posinf=0.0, neginf=0.0), -limit, limit)

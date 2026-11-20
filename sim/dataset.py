@@ -14,6 +14,8 @@ Dataset format (.npz), N grasps, P = 50 pins, T = longest grasp (zero padded):
     both_contact_idx   [N]        int32    later of the two finger contacts
     hold_start_idx     [N]        int32    index at which closing stops and the hold begins
     peak_fruit_force   [N]        float32  true total force on the fruit when closing stops [N]
+    fruit_force        [N, T]     float32  true force on the fruit at every sample [N]: the total over
+                                           the pins of one finger, for whichever finger presses harder
     y                  [N]        int8     ripeness class id (see class_names), derived from fruit_k_f_base
     soft_mask          [N, 50]    uint8    1 if the pin touched the fruit inside a soft patch
     k_f_true           [N, 50]    float32  true local flesh stiffness [N/mm] (NaN = ray misses)
@@ -146,6 +148,7 @@ def simulate_grasp(cfg: dict, h: np.ndarray, k_f: np.ndarray,
         "force": force,
         "force_clean": sensed,
         "f_fruit": f_fruit[keep],
+        "fruit_force": np.maximum(f_fruit[keep, :p].sum(axis=1), f_fruit[keep, p:].sum(axis=1)),
         "contact_idx": np.where(contact_idx >= 0, to_sensor(contact_idx), -1),
         "finger_contact_idx": to_sensor(finger_idx),
         "both_contact_idx": int(to_sensor(finger_idx.max())),
@@ -214,8 +217,10 @@ def generate_dataset(cfg: dict, n_grasps: int | None = None, progress: bool = Fa
     lengths = np.array([len(g["x"]) for g in grasps], dtype=np.int32)
     t_max = int(lengths.max())
     X = np.zeros((n, t_max, n_pins + 1), dtype=np.float32)
+    fruit_force = np.zeros((n, t_max), dtype=np.float32)
     for i, g in enumerate(grasps):
         X[i, :lengths[i]] = g["x"]
+        fruit_force[i, :lengths[i]] = g["fruit_force"]
 
     fruits = [g["fruit"] for g in grasps]
     data = {
@@ -228,6 +233,7 @@ def generate_dataset(cfg: dict, n_grasps: int | None = None, progress: bool = Fa
         "both_contact_idx": np.array([g["both_contact_idx"] for g in grasps], dtype=np.int32),
         "hold_start_idx": np.array([g["hold_start_idx"] for g in grasps], dtype=np.int32),
         "peak_fruit_force": np.array([g["peak_fruit_force"] for g in grasps], dtype=np.float32),
+        "fruit_force": fruit_force,
         "y": np.array([g["label"] for g in grasps], dtype=np.int8),
         "soft_mask": np.array([g["soft_mask"] for g in grasps], dtype=np.uint8),
         "k_f_true": np.array([g["k_f"] for g in grasps], dtype=np.float32),
