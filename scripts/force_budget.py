@@ -62,8 +62,9 @@ def main() -> None:
     k_abs = lambda n, which: rel[n][which] * fr["k_f_reference"]  # noqa: E731
 
     apply_style()
-    out_dir = resolve("outputs")
-    out_dir.mkdir(exist_ok=True)
+    fig_dir, num_dir = resolve("outputs/figures"), resolve("outputs/numbers")
+    fig_dir.mkdir(parents=True, exist_ok=True)
+    num_dir.mkdir(parents=True, exist_ok=True)
     report = {"k_s": k_s0, "bruise_threshold_N": limit, "configured_extra_travel_mm": extra, "rows": []}
 
     # ---- 1. force vs travel at the nominal k_s -------------------------------
@@ -104,7 +105,7 @@ def main() -> None:
                title="line = mid-band stiffness, shade = whole class band")
     fig.suptitle(f"Force budget at k_s = {k_s0:g} N/mm", fontsize=12, fontweight="bold")
     fig.tight_layout()
-    fig.savefig(out_dir / "force_budget.png")
+    fig.savefig(fig_dir / "force_budget.png")
     plt.close(fig)
 
     # ---- 2. k_s sweep --------------------------------------------------------
@@ -145,16 +146,16 @@ def main() -> None:
     ax.set_ylim(0, fb["max_travel_mm"] * 1.05)
     ax.legend(title="mid-band stiffness", loc="lower left", ncol=3)
     fig.tight_layout()
-    fig.savefig(out_dir / "force_budget_ks_sweep.png")
+    fig.savefig(fig_dir / "force_budget_ks_sweep.png")
     plt.close(fig)
 
     report["k_s_sweep"] = {"k_s": k_sweep.tolist(), "widths_mm": widths,
                            "max_travel_mm": {n: np.where(np.isnan(v), None, v).tolist() for n, v in sweep.items()}}
-    with open(out_dir / "force_budget.json", "w", encoding="utf-8") as f:
+    with open(num_dir / "force_budget.json", "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2)
     print(f"\n(nan = {limit:g} N not reached within {fb['max_travel_mm']:g} mm)")
-    print(f"Plots -> {out_dir / 'force_budget.png'}, {out_dir / 'force_budget_ks_sweep.png'}")
-    print(f"Numbers -> {out_dir / 'force_budget.json'}")
+    print(f"Plots -> {fig_dir / 'force_budget.png'}, {fig_dir / 'force_budget_ks_sweep.png'}")
+    print(f"Numbers -> {num_dir / 'force_budget.json'}")
 
 
 if __name__ == "__main__":

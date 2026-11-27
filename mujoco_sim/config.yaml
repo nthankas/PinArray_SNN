@@ -1,0 +1,127 @@
+# =============================================================================
+# MuJoCo simulator settings. Everything shared with the analytic simulator
+# (gripper, fruit ranges, closing profile, sensor) is read from the root
+# config.yaml; only what MuJoCo needs in addition lives here.
+#
+# Units: mm, N, s, N/mm, g unless stated otherwise (converted to SI in gripper.py).
+# Lines tagged PLACEHOLDER are guesses to be replaced with measured values.
+# Lines tagged SIM CHOICE are modelling choices, not measurements.
+# =============================================================================
+
+substeps: 1                   # SIM CHOICE: MuJoCo steps per physics tick of closing.sim_rate_hz
+                              #   (the MuJoCo time step is 1 / (sim_rate_hz * substeps))
+integrator: implicitfast      # SIM CHOICE: euler, implicit or implicitfast
+
+gripper:
+  visual: mesh                # "mesh" = draw the CAD parts in mujoco_sim/assets, "primitive" = boxes and
+                              #   cylinders. Drawing only: collisions always use the primitive pin tips.
+  pin_model: spring           # "spring" = one slide per pin with the spring k_s over the whole stroke
+                              #   (gripper.stroke_mm), as in the analytic model.
+                              #   "two_stage" = a short sensing spring in series with a pin that slides
+                              #   against friction: the spring compresses first, then the whole pin is
+                              #   pushed back into the finger and stays there (see gripper.py)
+  sense_range_mm: 3.0         # PLACEHOLDER (two_stage): compression at which the sensing spring goes solid.
+                              #   A COMSOL study of the sensor spring covered roughly 2 to 3 mm
+  slip_force_N: null          # (two_stage) force at which the pin slides. null = k_s * sense_range_mm, i.e.
+                              #   the pin is pushed in once the spring is fully compressed. A lower value
+                              #   makes the pin slide before the spring is fully compressed
+  pin_travel_mm: 19.4         # (two_stage) how far the pin can be pushed in: hard-stop travel in the CAD
+  brake_pressure_kPa: null    # (two_stage) air pressure of the pneumatic brake. null = no brake model: the
+                              #   pin slides at slip_force_N. A number = the slip force comes from the
+                              #   table below (an explicit slip_force_N still replaces the table's F_move).
+                              #   A list [[squeeze_mm, kPa], ...] changes the pressure during closing,
+                              #   e.g. [[0, 31], [2, 0]] = 31 kPa until 2 mm after both fingers touch, then 0
+  brake_lock_kPa: null        # (two_stage, with brake_pressure_kPa) pressure once closing has stopped
+  brake:
+    relaxation: true          # once the fingers stop closing, the force a pin can hold decays from F_move
+                              #   to F_stop
+    relax_tau_s: 0.5          # PLACEHOLDER: time constant of that decay. Fig. 6 has no time axis
+    pressure_tau_s: 0.2       # PLACEHOLDER: lag of the air pressure when its set point changes. Without a
+                              #   lag a release lets the compressed tip springs throw the pins back
+    residual_friction_N: 0.01 # PLACEHOLDER: friction of a pin with the brake off. Fig. 6d at 4 kPa gives
+                              #   0.28 N for 25 pins; set 0 for an ideal free pin
+    # Single pin, closing at 5 mm/s. Source: Huh et al., "Pin-Array Gripper With Pneumatic Braking for
+    # Delicate Caging Grasps", IEEE RA-L 2026, Fig. 6b. READ OFF THE FIGURE (pixel positions of the
+    # curves, 51 px per N): F_move = level between 5 and 10 mm of push, about +-0.03 N; F_stop = end
+    # of the dotted line at "Stop", about +-0.05 N. The pressures are the labels of Fig. 6c. The 0 kPa
+    # row is not measured ("near zero"). Above 57 kPa the last row is used. Per pin, the full-array
+    # curves of Fig. 6d (10 mm/s) give 0.011 / 0.18 / 0.51 / 0.64 N at 4 / 11 / 17 / 24 kPa.
+    table:
+      pressure_kPa: [0.0, 4.0, 11.0, 17.0, 24.0, 31.0, 37.0, 44.0, 51.0, 57.0]
+      f_move_N:     [0.0, 0.01, 0.12, 0.42, 0.70, 0.95, 1.21, 1.54, 1.89, 2.11]
+      f_stop_N:     [0.0, 0.00, 0.07, 0.24, 0.40, 0.54, 0.69, 0.85, 1.00, 1.11]
+  pin_mass_g: 3.0             # PLACEHOLDER: 3 mm x 50 mm steel rod with its two collars
+  pin_damping_ratio: 0.5      # SIM CHOICE: damping of the pin on its spring (1 = critical). Stops the pin
+                              #   ringing; adds about 1 mN to the true force at 1 mm/s
+  tip_shape: sphere           # "sphere" = the domed end of the 4 mm cap, as in the CAD;
+                              #   "cylinder" = flat-ended collar of the same diameter
+  tip_diameter_mm: null       # null = gripper.pin_diameter_mm of the root config. A small value (0.2) with
+                              #   tip_shape sphere reproduces the analytic model's ray from the pin centre
+  finger_kp_N_per_mm: 1000.0  # SIM CHOICE: stiffness of the finger position drive
+  finger_armature_kg: 5.0     # SIM CHOICE: inertia of the finger drive (keeps the stiff drive stable)
+
+contact_fruit:
+  impedance: 0.95             # SIM CHOICE: MuJoCo constraint impedance d, constant over penetration.
+                              #   The contact stiffness does not depend on it (see contact_fruit.py)
+  stiffness_direction: normal # "normal": k_f acts along the surface normal, so a pin that meets the
+                              #   surface at an angle a sees k_f * cos(a)^2 along its axis.
+                              #   "pin_axis": the contact is stiffened by 1 / cos(a)^2 so that the pin
+                              #   sees k_f along its axis, as in the analytic model
+  friction: 0.0               # friction coefficient between pin tip and fruit; 0 = frictionless. The gripper
+                              #   paper measured 0.4 for its rubber caps on printed parts. Changes the pin
+                              #   forces by under 1 % on a fixed fruit (see contact_fruit.py)
+  friction_impratio: 1.0      # SIM CHOICE: MuJoCo `impratio`, used only with friction > 0. Above 1 the
+                              #   friction constraint is harder, so the tip creeps less along the surface
+  mesh_rings: 64              # fruit surface mesh: rings along the axis ...
+  mesh_segments: 96           #   ... and vertices per ring (10 micron facet error on a 40 mm fruit)
+  mount: fixed                # "fixed" = held in space as in the analytic model, "stem" = hangs from a
+                              #   ball joint at the calyx end
+  density_g_cm3: 0.9          # PLACEHOLDER: only used when the fruit can move
+  stem_stiffness_Nmm_rad: 5.0 # PLACEHOLDER: bending stiffness of the stem joint
+  stem_damping_ratio: 1.0     # SIM CHOICE
+
+dataset:
+  n_grasps: 3000
+  path: data/mujoco_contact/grasps.npz
+  workers: 8                  # parallel processes
+
+# -----------------------------------------------------------------------------
+# Deformable fruit (flex_fruit.py): a tetrahedral finite-element solid
+# -----------------------------------------------------------------------------
+flex:
+  sim_rate_hz: 200.0          # SIM CHOICE: physics rate for grasps on the flex fruit, replacing
+                              #   closing.sim_rate_hz (see flex_run_config). Must be a multiple of the
+                              #   sensor rate. Checked against 1000 Hz: pin forces agree within a few percent
+  material: snh               # "snh" = Stable Neo-Hookean (experimental in MuJoCo), "stvk" = Saint
+                              #   Venant-Kirchhoff (MuJoCo's default; buckles under a 4 mm tip from ~1 mm of dent)
+  poisson: 0.35               # PLACEHOLDER: Poisson's ratio of the flesh
+  stiffness_ratio: 1.45       # MEASURED in simulation: stiffness seen by a flat 4 mm tip pressed squarely
+                              #   into the fruit, divided by the half-space value 2 E a / (1 - nu^2). It is
+                              #   1.3 for dents below 0.5 mm and 1.6 over 0.3 to 2 mm; this is the middle.
+                              #   Used to turn a wanted k_f into Young's modulus
+  mass_ratio: 0.05            # SIM CHOICE: vertex mass = this * (h^2 + h * tau) * vertex stiffness, h = time
+                              #   step. Numerical, not the mass of the flesh (see regularise_mass)
+  solver: CG                  # CG or Newton (same forces, Newton is about four times slower)
+  tolerance: 1.0e-6
+  iterations: 100
+  pin: core                   # what holds the fruit: "core" = a rigid core of the fruit's own shape,
+                              #   "stem" = the calyx end
+  core_fraction: 0.35         # SIM CHOICE: size of the core relative to the fruit. The per-pin stiffness
+                              #   depends on it: 0.2 gives 20 % less, 0.5 gives 20 % more
+  stem_depth_mm: 4.0          # SIM CHOICE: with pin: stem, vertices this close to the calyx end are fixed
+  soft_patches: true          # turn the fruit's soft patches into regions of lower modulus
+  mesh:
+    h_fine: 2.0               # SIM CHOICE: vertex spacing where the pins press [mm]
+    h_coarse: 6.0             # SIM CHOICE: vertex spacing elsewhere [mm]
+    fine_depth: 5.0           # the fine region reaches this deep below the surface [mm]
+    reach: 6.0                # the fine region covers the two caps within this distance (along x) of
+                              #   the fruit's leftmost and rightmost points [mm]; must exceed
+                              #   closing.extra_travel_mm + 2 * the largest |offset_x|
+    growth: 1.0               # growth of the spacing outside the fine region [mm per mm]
+  contact:
+    impedance: 0.95           # SIM CHOICE: MuJoCo contact impedance of the fruit surface. At 0.99 the
+                              #   flat tips chatter on a firm fruit (force steps of 0.2 N); at 0.9 the tips
+                              #   sink in a little further and read about 4 % less
+    solref_s: 0.002           # contact time constant; below the time step MuJoCo uses the stiffest it can resolve
+    condim: 1                 # 1 = frictionless, 3 = with sliding friction
+    friction: 0.5             # PLACEHOLDER: only used with condim 3

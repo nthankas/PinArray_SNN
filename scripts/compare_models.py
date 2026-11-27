@@ -1,58 +1,76 @@
 #!/usr/bin/env python3
-"""Plot the physics baseline, the LSTM and the SNN side by side (test split, vs travel used).
+"""Plot runs from different experiments side by side: test accuracy and firmness error against travel used.
 
-    python scripts/compare_models.py
+    python scripts/compare_models.py 03_matched_equal/lstm 05c_snn_adlif_nobias/snn
+    python scripts/compare_models.py 01_lstm_5cuts_equal/lstm --out outputs/figures/lstm_5cuts.png
 
-Reads outputs/baseline_results.json, lstm_results.json and snn_results.json; models that
-have not been run yet are left out.
+Each argument is <experiment>/<model>, read from outputs/experiments/ (see run_seeds.py).
+A line is the mean over the seeds that run has. The physics baseline is taken from the
+first argument's files, so it covers the same seeds as that run only.
 """
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import numpy as np  # noqa: E402
+
 from sim.config import resolve  # noqa: E402
 from sim.plotstyle import INK, MUTED, apply_style, plt  # noqa: E402
 
-SERIES = (("baseline", "physics baseline", INK), ("lstm", "LSTM", "#2a78d6"), ("snn", "SNN", "#eb6834"))
+COLORS = ("#2a78d6", "#eb6834", "#1baf7a", "#8e5bd0", "#b8860b")
+METRICS = (("accuracy", "acc"), ("k_f_median_rel_error", "err"))
 
 
-def load(out_dir: Path) -> dict:
-    found = {}
-    for key, _, _ in SERIES:
-        path = out_dir / f"{key}_results.json"
-        if path.exists():
-            with open(path, encoding="utf-8") as f:
-                rows = json.load(f)
-            found[key] = rows if isinstance(rows, list) else rows["results"]
-    return found
+def load(run: str) -> list[dict]:
+    """The result files of one <experiment>/<model>, one per seed."""
+    experiment, _, model = run.partition("/")
+    paths = sorted((resolve("outputs/experiments") / experiment).glob(f"{model}_seed*.json"))
+    if not model or not paths:
+        raise SystemExit(f"no result files for {run!r}; give <experiment>/<model>, e.g. 03_matched_equal/lstm")
+    files = []
+    for path in paths:
+        with open(path, encoding="utf-8") as f:
+            files.append(json.load(f))
+    return files
+
+
+def curves(files: list[dict], who: str) -> dict:
+    """Travel in % and the seed-averaged test metrics in %, for who = "model" or "baseline"."""
+    out = {"travel": [100 * f for f in files[0]["fractions"]]}
+    for key, short in METRICS:
+        out[short] = 100 * np.mean([[r["test"][key] for r in f["results"][who]] for f in files], axis=0)
+    return out
 
 
 def main() -> None:
-    out_dir = resolve("outputs")
-    results = load(out_dir)
-    if not results:
-        sys.exit("no results found in outputs/; run the baseline or train a model first")
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("runs", nargs="+", help="<experiment>/<model>, e.g. 05c_snn_adlif_nobias/snn")
+    ap.add_argument("--out", default="outputs/figures/model_comparison.png", help="where to save the plot")
+    args = ap.parse_args()
+
+    loaded = {run: load(run) for run in args.runs}
+    first = args.runs[0]
+    series = [(f"physics baseline ({first.split('/')[0]})", INK, curves(loaded[first], "baseline"))]
+    for i, (run, files) in enumerate(loaded.items()):
+        seeds = ", ".join(str(f["seed"]) for f in files)
+        series.append((f"{run} (seed{'s' if len(files) > 1 else ''} {seeds})", COLORS[i % len(COLORS)],
+                       curves(files, "model")))
+
     apply_style()
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 4.0))
-    print(f"{'test split':17s} | " + " | ".join(f"{'acc':>5s} {'err':>5s}" for _ in next(iter(results.values()))))
-    for key, label, col in SERIES:
-        if key not in results:
-            continue
-        rows = results[key]
-        pct = [100 * r["fraction"] for r in rows]
-        acc = [100 * r["test"]["accuracy"] for r in rows]
-        err = [100 * r["test"]["k_f_median_rel_error"] for r in rows]
-        for ax, vals in ((ax1, acc), (ax2, err)):
-            ax.plot(pct, vals, color=col, marker="o", ms=7, mec="white", mew=1.5, label=label)
-        print(f"{label:17s} | " + " | ".join(f"{a:5.1f} {e:5.1f}" for a, e in zip(acc, err)))
-    print("(columns: travel fractions " + ", ".join(f"{p:.0f}%" for p in pct) +
-          "; acc = ripeness accuracy %, err = median firmness error %)")
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.0, 4.2))
+    print("Test split: accuracy % / median firmness error % at each travel fraction")
+    for label, colour, c in series:
+        for ax, key in ((ax1, "acc"), (ax2, "err")):
+            ax.plot(c["travel"], c[key], color=colour, marker="o", ms=6, mec="white", mew=1.2, label=label)
+        print(f"{label}\n    " + "  ".join(f"{t:.0f}%: {a:.1f} / {e:.1f}" for t, a, e in zip(c["travel"], c["acc"], c["err"])))
+    ticks = sorted({t for _, _, c in series for t in c["travel"]})
     ax1.axhline(100 / 3, color=MUTED, lw=1.0, ls=":")
-    ax1.text(pct[0], 100 / 3 + 1, "chance", color=MUTED, ha="left", fontsize=9)
+    ax1.text(ticks[0], 100 / 3 + 1, "chance", color=MUTED, ha="left", fontsize=9)
     ax1.set_ylim(25, 102)
     ax1.set_ylabel("ripeness accuracy, test [%]")
     ax1.set_title("Ripeness accuracy vs travel used")
@@ -60,12 +78,15 @@ def main() -> None:
     ax2.set_ylabel("median firmness error, test [%]")
     ax2.set_title("Firmness error vs travel used")
     for ax in (ax1, ax2):
-        ax.set_xticks(pct)
+        ax.set_xticks(ticks)
+        ax.tick_params(axis="x", labelsize=8)
         ax.set_xlabel("travel used after both-finger contact [%]")
-    ax1.legend(loc="lower right")
+    fig.legend(*ax1.get_legend_handles_labels(), loc="lower center", ncol=2, bbox_to_anchor=(0.5, -0.12), fontsize=9)
     fig.tight_layout()
-    fig.savefig(out_dir / "model_comparison.png")
-    print(f"Plot -> {out_dir / 'model_comparison.png'}")
+    out = resolve(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out)
+    print(f"Plot -> {out}")
 
 
 if __name__ == "__main__":

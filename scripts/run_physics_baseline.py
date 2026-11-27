@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Run the physics baseline: fit on train, evaluate on val/test, accuracy vs travel fraction.
+"""Run the physics baseline on the saved dataset: fit on train, evaluate on val/test, accuracy vs travel fraction.
 
     python scripts/run_physics_baseline.py
+
+Writes outputs/figures/baseline_accuracy_vs_travel.png and outputs/numbers/baseline_results.json.
 """
 from __future__ import annotations
 
@@ -93,16 +95,18 @@ def main() -> None:
     print(f"Test accuracy {100 * full['test']['accuracy']:.1f}%   soft-spot precision "
           f"{100 * full['test']['soft_precision']:.1f}%   recall {100 * full['test']['soft_recall']:.1f}%")
 
-    out_dir = resolve("outputs")
-    plot_results(results, out_dir / "baseline_accuracy_vs_travel.png", len(names))
+    fig_path = resolve("outputs/figures/baseline_accuracy_vs_travel.png")
+    num_path = resolve("outputs/numbers/baseline_results.json")
+    plot_results(results, fig_path, len(names))
     summary = [{"fraction": r["fraction"], "thresholds_N_per_mm": r["thresholds"].tolist(),
                 "soft_z": r["soft_z"], "soft_ratio": r["soft_ratio"],
                 **{s: {k: (v.tolist() if isinstance(v, np.ndarray) else v) for k, v in r[s].items()}
                    for s in ("train", "val", "test")}} for r in results]
-    with open(out_dir / "baseline_results.json", "w", encoding="utf-8") as f:
+    num_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(num_path, "w", encoding="utf-8") as f:
         json.dump(summary, f, indent=2)
-    print(f"\nPlot -> {out_dir / 'baseline_accuracy_vs_travel.png'}")
-    print(f"Numbers -> {out_dir / 'baseline_results.json'}")
+    print(f"\nPlot -> {fig_path}")
+    print(f"Numbers -> {num_path}")
 
 
 if __name__ == "__main__":

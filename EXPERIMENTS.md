@@ -3,9 +3,14 @@
 One entry per experiment, newest last. An experiment is one set of settings run over
 several seeds with `scripts/run_seeds.py --name <name>`. Its files are in
 `outputs/experiments/<name>/` (not in git; the numbers that matter are copied here).
+Each folder has a short `README.md` with its settings, status and caveats.
+`python scripts/list_experiments.py` prints one line per result file and writes the
+same, with all settings and per-fraction results, to `outputs/experiments/index.csv`.
 
 All numbers are on the test split (fruit sizes and positions not seen in training),
 mean over seeds. "Travel" is the fraction of the squeeze after both fingers touch.
+
+Experiments 02 to 05 have one seed per model (02: two for the LSTM). Only 01 has five.
 
 ## What a result file holds
 
@@ -23,13 +28,21 @@ mean over seeds. "Travel" is the fraction of the squeeze after both fingers touc
 | `fractions` | the travel fractions the results are listed for |
 | `results.baseline`, `results.model` | per fraction and split: `accuracy`, `k_f_median_rel_error` (model also `confusion`) |
 | `peak_force_N` | per fraction and split: mean and 95th percentile of the true peak force on the fruit up to that point |
-| `spikes` | SNN only: spikes per time step of the input and of each layer, and the share of neurons that never fire |
+| `spikes` | SNN only, from experiment 04 on: spikes per time step of the input and of each layer, and the share of neurons that never fire |
+| `note` | only in files converted from the older format (01 and 02) |
 
 `<model>.log` in the same folder is everything the run printed, and `<model>_seed<k>.pt`
 holds the trained weights (from experiment 03's LSTM runs onward).
 `scripts/force_vs_accuracy.py <name>` prints the force each method needs for a given accuracy.
-Files in `01` and `02` were converted from an older format: their `history` has every
-tenth epoch only (see the `note` key in each file).
+`scripts/compare_models.py <name>/<model> ...` plots runs from different experiments together.
+Files in `01` and `02` were converted from an older format: their `history` has the first
+and every tenth epoch only, and `best_val` is the rounded value from the log (see the
+`note` key in each file). The original files are in `outputs/archive/experiments_old_format/`.
+Configs stored before experiment 04 have no `pool` key, and before 05 no `neuron`, `bias`
+or `init_rate` keys: the code then had LSTM attention and SNN mean pooling fixed, and only
+plain neurons with biases.
+All runs so far record commit 7e6568f with uncommitted changes; those changes were
+committed afterwards as 43ae493.
 
 ## 01_lstm_5cuts_equal (2026-11-18)
 
@@ -144,8 +157,9 @@ Median firmness error %:
 Best validation loss: LSTM 0.091, LSTM on spikes 0.112, SNN 0.213.
 
 Findings:
-- SNN training was stable: no rise in training loss at the learning-rate peak.
-- The SNN is better than in 02 (accuracy up 10 to 20 points before full travel) but 6 to
+- SNN training was stable: no sustained rise in training loss at the learning-rate peak (one
+  epoch, 25, reached 0.55 against a plateau of 0.46, then recovered).
+- The SNN is better than in 02 (accuracy up 12 to 23 points before full travel) but 6 to
   20 points below the baseline at every cut.
 - SNN training and validation loss ended almost equal (0.211 and 0.217), so it is not
   overfitting: it cannot fit the training grasps either.
@@ -185,9 +199,9 @@ Findings:
   returned to the level of always predicting the mean (0.445) and stayed there. Its
   numbers above are from epoch 18 and describe a failed run, not what mean pooling can do.
 - Attention pooling improved the SNN by 4 to 12 points at every cut before full travel,
-  and lowered its firmness error from 25-36% to 19-29% there. At full travel it was 2.5
+  and lowered its firmness error from 21-36% to 19-29% there. At full travel it was 2.5
   points worse than with the mean.
-- The SNN is still 2 to 10 points below the baseline and the LSTM.
+- The SNN is still 2 to 10 points below the baseline and 5 to 11 below the LSTM.
 - The attention SNN fires a lot: 0.22 and 0.35 spikes per neuron per step in layers 1 and
   2 (input: 0.035). 75% of layer-3 neurons never fire.
 - Attention needs a division across pins, which is not a plain spiking operation.
@@ -223,20 +237,22 @@ Median firmness error %:
 | 60% | 12.8 | 13.1 | 19.5 | 16.6 | 18.4 | 14.9 |
 | 100% | 7.0 | 8.7 | 18.0 | 15.6 | 12.7 | 11.6 |
 
-Best validation loss and spikes per neuron per time step on the test split (input: 0.035):
+Best validation loss and spikes per neuron per time step on the test split (input: 0.035).
+These rates average over the zero padding after shorter grasps, so they read low: over valid
+steps only, layer 2 of 05c fires 0.243 times per step, not 0.198 (`scripts/count_operations.py`).
 
 | Run | Best val (epoch) | Layer 1 | Layer 2 | Layer 3 | Layer-3 neurons that never fire |
 |---|---|---|---|---|---|
 | SNN 04 | 0.159 (102) | 0.219 | 0.346 | 0.051 | 75% |
 | 05a adaptive | 0.135 (146) | 0.127 | 0.246 | 0.059 | 78% |
-| 05b no bias | 0.141 (146) | 0.065 | 0.253 | 0.210 | 25% |
+| 05b no bias | 0.140 (146) | 0.065 | 0.253 | 0.210 | 25% |
 | 05c both | 0.117 (135) | 0.052 | 0.198 | 0.145 | 19% |
 | LSTM (03) | 0.091 (137) | | | | |
 
 Findings:
 - Both changes help and they add up. Validation loss fell from 0.159 to 0.135 (adaptive),
-  0.141 (no bias) and 0.117 (both). The LSTM is at 0.091.
-- 05c is the best SNN so far at 5 to 20% travel and at full travel: 3 to 6 points of
+  0.140 (no bias) and 0.117 (both). The LSTM is at 0.091.
+- 05c is the best SNN so far at 5 to 20% travel and at full travel: 5 to 6 points of
   accuracy above 04 there. It is within 0.5 points of the LSTM at full travel and 3 to 5
   points below it earlier. It beats the baseline at 10% and 60% travel only.
 - Firmness error is still the weak point: 11.6 to 24.8% for 05c against 8.7 to 17.2% for
@@ -252,9 +268,93 @@ Findings:
 - Run times: 05c alone took 156 minutes (87 for 04). 05a and 05b ran at the same time, so
   their 188 and 114 minutes are not comparable.
 
+## 06_lstm_mira_sensor (2026-11-27)
+
+Question: does the LSTM's early advantage over the baseline survive a less noisy sensor? The
+sensor values are the best estimate from the colleague's workbook (pin travel before the coils
+bind about 3 mm; noise about 0.04 N, which is uncertain: the data allow 0.02 to 0.34 N).
+
+Settings: as 03's LSTM, with `gripper.stroke_mm` 3.0 and `sensor.noise_sigma_N` 0.04 (the only
+two changes; `config.yaml` in the folder). Seed 0.
+
+| Travel | Baseline acc % | LSTM acc % |
+|---|---|---|
+| 5% | 85.6 | 88.0 |
+| 10% | 87.1 | 89.3 |
+| 20% | 87.6 | 91.6 |
+| 40% | 92.9 | 93.6 |
+| 60% | 92.2 | 93.1 |
+| 80% | 93.3 | 94.2 |
+| 100% | 95.3 | 92.7 |
+
+Best validation loss 0.036. Median firmness error at 60/80/100%: baseline 5.5/3.9/4.1%,
+LSTM 6.9/7.5/7.3%.
+
+Findings:
+- Both methods do better than with the 0.11 N noise of 01 to 05.
+- Same pattern as 01: the LSTM is ahead at 5 to 20% travel (by 2 to 4 points) and behind at
+  full travel; on firmness error it is behind from 60% on. One seed.
+
+## Cross-simulator test: analytic-trained models on MuJoCo rigid-fruit grasps (2026-11-27)
+
+Question: do the methods hold up on physics that is not the analytic model's formula? Nothing
+was trained or refitted: baseline thresholds from the analytic train split, LSTM from 03 seed 0,
+SNN from 05c seed 0. Test data: 450 MuJoCo rigid-fruit test grasps (`mujoco_sim`, domed 4 mm
+tips, one soft contact per pin), with the same fruits, labels and sensor noise as the analytic
+test split (`data/mujoco_contact/grasps_n3000.npz`, made with `scripts/mujoco_generate_data.py`).
+
+Accuracy %, analytic / MuJoCo:
+
+| Travel | Baseline | LSTM | SNN |
+|---|---|---|---|
+| 5% | 77.6 / 77.1 | 79.3 / 79.3 | 74.4 / 66.0 |
+| 10% | 76.0 / 76.0 | 80.7 / 81.3 | 76.9 / 69.6 |
+| 20% | 84.0 / 79.6 | 83.8 / 84.0 | 79.8 / 74.7 |
+| 40% | 84.4 / 84.2 | 87.1 / 88.9 | 83.3 / 80.9 |
+| 60% | 85.8 / 81.8 | 88.9 / 89.6 | 86.0 / 83.3 |
+| 80% | 89.1 / 84.7 | 89.1 / 91.3 | 86.4 / 85.3 |
+| 100% | 93.1 / 90.0 | 91.1 / 92.0 | 90.7 / 86.7 |
+
+Median firmness error at 100%: baseline 7.0 / 13.3%, LSTM 8.7 / 9.2%, SNN 11.6 / 18.3%.
+
+Findings:
+- The baseline loses up to 4.4 points and its full-travel firmness error doubles: the domed
+  tips and oblique contacts break the series formula it inverts.
+- The LSTM does not lose anything (0 to +2.2 points). On MuJoCo data it is ahead of the
+  baseline at every travel fraction, including full travel.
+- The SNN loses 1 to 8 points, most early in the squeeze.
+- One seed per model.
+
+Why the SNN drops (channel swap, same test grasps, analytic cut points). SNN accuracy % at
+5/10/20/40/60/80/100% travel:
+
+| Input | SNN |
+|---|---|
+| analytic | 74.4 76.9 79.8 83.3 86.0 86.4 90.9 |
+| MuJoCo | 65.6 68.7 74.4 81.3 83.8 85.1 87.1 |
+| analytic forces + MuJoCo travel | 65.1 68.4 74.2 79.1 82.2 82.7 89.3 |
+| MuJoCo forces + analytic travel | 75.8 75.8 79.6 86.7 87.3 86.7 89.8 |
+
+- The whole drop comes from the finger-travel channel. With MuJoCo's pin forces and the
+  analytic travel, the SNN does as well as on analytic data or better.
+- MuJoCo's travel is the measured finger position, which lags the commanded one by 0.03 mm on
+  average (sd 0.02 mm, at most 0.18 mm). After delta encoding (threshold 0.05 mm) this gives 9%
+  fewer travel spikes (0.316 against 0.347 per step). Force spike rates are unchanged.
+- The LSTM is unaffected by the same swap: it reads travel as a number, not as spikes. The SNN
+  depends on the timing of travel spikes, so a small, realistic lag in the measured finger
+  position is enough to move its estimate.
+- A correction lag = a + tau * speed, fitted on the train grasps, removes nothing (tau about 0,
+  lag spread 23.5 to 23.4 um): the lag does not follow the speed. Feeding the commanded travel
+  instead of the measured one restores the SNN (75.8 / 79.6 / 87.3 / 89.8% at 5 / 20 / 60 /
+  100%); the robot knows its commanded position exactly.
+
 ## Code changes that affect comparisons
 
 - 2026-11-18, after 02: the SNN forward pass was rewritten without `snntorch.Leaky`. It
   gives identical outputs and the same initial weights for a given seed (gradients agree
   to about 1e-5 relative), so SNN results before and after are comparable. One training
   step takes 0.47 s instead of 0.85 s on the RTX 5050.
+- 2026-11-27: the `models.snn` values in the root `config.yaml` were changed from 04's SNN
+  (`neuron: lif`, `bias: true`, `init_rate: null`) to 05c's (`adlif`, `false`, `0.05`), so
+  the default config now reproduces 05c and seeds can be added to it without `--config`.
+  No code in `sim/`, `baselines/`, `encoding/` or `models/` changed.

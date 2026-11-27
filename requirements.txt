@@ -1,7 +1,7 @@
 numpy
 scipy
 matplotlib
-pyyaml   # only to read config.yaml
+pyyaml   # config.yaml
 pytest
-torch    # models/ only; pick the build that matches your GPU driver (see README)
-snntorch # models/ only
+torch    # models/ and the scripts that train; pick the build that matches your GPU driver (see README)
+snntorch # used by one test only: tests/test_models.py checks the SNN neuron against it

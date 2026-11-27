@@ -1,10 +1,9 @@
-# PinArraySNN — fruit firmness from a pin-array gripper (simulation)
+# PinArraySNN - fruit firmness from a pin-array gripper (simulation)
 
 Simulates a parallel gripper whose two fingers each carry a 5 x 5 array of
-spring-loaded pins closing on a strawberry. Contains a simple physics simulator, a
-force-budget check, a physics-only baseline, a delta spike encoder, and two learned
-models (an LSTM and a spiking network) that estimate fruit firmness from the pin
-signals.
+spring-loaded pins closing on a strawberry, and compares three ways of estimating the
+fruit's firmness from the pin signals: a physics baseline, an LSTM and a spiking
+network (SNN). Results are in [EXPERIMENTS.md](EXPERIMENTS.md).
 
 ## Setup
 
@@ -14,9 +13,10 @@ python3 -m venv .venv
 ```
 
 The simulator, baseline and encoder need only numpy, scipy, matplotlib and pyyaml.
-`torch` and `snntorch` are needed for `models/` only. If `torch.cuda.is_available()` is
-false on a machine with an NVIDIA GPU, the default torch build is newer than the GPU
-driver: install the build for the driver's CUDA version instead, e.g.
+`torch` is needed for `models/` and for training. `snntorch` is used by one test only.
+If `torch.cuda.is_available()` is false on a machine with an NVIDIA GPU, the default
+torch build is newer than the GPU driver: install the build for the driver's CUDA
+version instead, e.g.
 `pip install torch --index-url https://download.pytorch.org/whl/cu129 --extra-index-url https://pypi.org/simple`.
 
 Every parameter lives in [config.yaml](config.yaml). Values tagged `PLACEHOLDER`
@@ -25,30 +25,43 @@ Everything is seeded: the same config gives bit-identical data.
 
 ## Run
 
-Run from the project root, in this order (steps 3 to 5 need the dataset from step 1):
+Run from the project root. Steps 3 and 4 need the dataset from step 1.
 
 | Step | Command | Output |
 |---|---|---|
-| 1. Dataset + sanity plot | `python scripts/generate_data.py` | `data/grasps.npz`, `outputs/sanity_forces.png` |
-| 2. Force budget | `python scripts/force_budget.py` | `outputs/force_budget.png`, `outputs/force_budget_ks_sweep.png`, `outputs/force_budget.json` |
-| 3. Physics baseline | `python scripts/run_physics_baseline.py` | `outputs/baseline_accuracy_vs_travel.png`, `outputs/baseline_results.json` |
-| 4. Spike encoding + rasters | `python scripts/encode_and_plot.py` | `data/spikes.npz`, `outputs/spike_rasters.png` |
-| 5. Train the LSTM / the SNN | `python scripts/train_model.py --model lstm` (or `snn`) | `outputs/<model>_results.json`, `outputs/<model>.pt` |
-| 6. Compare the three methods | `python scripts/compare_models.py` | `outputs/model_comparison.png` |
+| 1. Dataset + sanity plot | `python scripts/generate_data.py` | `data/grasps.npz`, `outputs/figures/sanity_forces.png` |
+| 2. Force budget | `python scripts/force_budget.py` | `outputs/figures/force_budget.png`, `force_budget_ks_sweep.png`, `outputs/numbers/force_budget.json` |
+| 3. Physics baseline | `python scripts/run_physics_baseline.py` | `outputs/figures/baseline_accuracy_vs_travel.png`, `outputs/numbers/baseline_results.json` |
+| 4. Spike encoding + rasters | `python scripts/encode_and_plot.py` | `data/spikes.npz`, `outputs/figures/spike_rasters.png` |
+| 5. Train and score a model | `python scripts/run_seeds.py --name <experiment> --model snn --seeds 0 1 2` | `outputs/experiments/<experiment>/` |
+| 6. Force needed for an accuracy | `python scripts/force_vs_accuracy.py <experiment>` | printed table, `outputs/experiments/<experiment>/force_vs_accuracy.png` |
+| 7. Compare runs | `python scripts/compare_models.py 03_matched_equal/lstm 05c_snn_adlif_nobias/snn` | `outputs/figures/model_comparison.png` |
+| 8. List all results | `python scripts/list_experiments.py` | printed table, `outputs/experiments/index.csv` |
 | Tests | `python -m pytest` | |
-| Real sensor log summary (optional) | `python scripts/analyze_sensor_log.py [log.csv]` | printed numbers, `outputs/sensor_log.png` |
+| Real sensor log summary (optional) | `python scripts/analyze_sensor_log.py [log.csv]` | printed numbers, `outputs/figures/sensor_log.png` |
 
-`generate_data.py` takes `--n`, `--seed`, `--out`; every script takes `--config`.
-3000 grasps generate in about 30 s. The dataset is about 240 MB (3000 x 387 x 51 float32).
+`generate_data.py` takes `--n`, `--seed`, `--out`; scripts that read the config take
+`--config`. 3000 grasps generate in about 30 s. The dataset is about 240 MB
+(3000 x 387 x 51 float32).
+
+**Training.** `run_seeds.py` is the only way to train. `--model` is `lstm`, `snn` or
+`lstm_spikes` (the LSTM on the SNN's spike input). For each seed it generates that seed's
+dataset in memory, runs the baseline and trains the model on it; it does not read
+`data/grasps.npz` or `data/spikes.npz`. An experiment is one set of settings: the script
+refuses to add seeds to a folder whose files were made with a different config. For other
+settings, edit a copy of `config.yaml`, pass it with `--config` and use a new `--name`.
+The SNN values in `config.yaml` are the best found so far (experiment 05c). One SNN seed
+takes about 2.5 hours on a laptop RTX 5050, one LSTM seed about 10 minutes.
 
 The sensor values in the config (sample rate, noise, offset, counts gain) come from one
-real single-pin CapSense log, summarised by `analyze_sensor_log.py`. The log itself is
-kept in `data/real/`, which is not committed.
+real single-pin CapSense log, `data/real/capsense_single_pin_2026-11-09.csv`, summarised
+by `analyze_sensor_log.py`. `data/` is not committed.
 
 ## Layout
 
 ```
 config.yaml          all parameters
+EXPERIMENTS.md       experiment log: question, settings, results and findings of every run
 sim/geometry.py      pin grid, tapered-ellipsoid fruit, ray casting, soft patches
 sim/contact.py       series-spring contact, stroke limit, Kelvin-Voigt, closing profile
 sim/sensor.py        force noise, force -> raw counts
@@ -62,6 +75,32 @@ scripts/             the entry points above
 tests/               unit tests
 ```
 
+## Outputs
+
+`data/` and `outputs/` are generated and not committed.
+
+```
+data/grasps.npz                 the dataset (step 1)
+data/spikes.npz                 its spike encoding (step 4)
+data/real/                      real sensor logs
+outputs/figures/                plots from steps 1 to 4 and 7, and the sensor log plot
+outputs/numbers/                the numbers behind those plots, as JSON
+outputs/experiments/<name>/     one folder per experiment (step 5)
+outputs/experiments/index.csv   one row per result file (step 8)
+outputs/archive/                superseded files, with a README saying what each is
+```
+
+Naming: lowercase with underscores, dates as `YYYY-MM-DD`.
+- Figures and numbers have fixed names and are overwritten when the script is rerun.
+- Experiments are `<two-digit number><optional letter>_<short description>`, e.g.
+  `05c_snn_adlif_nobias`. The letter marks variants run together.
+- Inside an experiment folder: `<model>_seed<k>.json` (results, config, code version),
+  `<model>_seed<k>.pt` (weights), `<model>.log`, `config.yaml` if the run did not use the
+  root config, and a `README.md` with the question, status and caveats.
+- Other datasets are `data/grasps_<what>.npz`; real logs are
+  `data/real/<sensor>_<setup>_<date>.csv`.
+- Result files are not deleted. What is replaced moves to `outputs/archive/`.
+
 ## Model
 
 **Frame.** Fingers close along x. Left finger at -x moving +x, right finger at +x
@@ -70,8 +109,8 @@ moving -x. Pins slide along x only. Pin index = `finger * 25 + iz * 5 + iy`
 
 **Fruit.** Tapered ellipsoid of revolution (`taper = 0` is a plain ellipsoid, larger
 is more conical), fixed in space. Size, taper, x/y/z offset and tilt are drawn from a
-random stream that is separate from the one that draws the ripeness label, so
-geometry cannot predict the label.
+random stream that is separate from the one that draws the firmness, so geometry cannot
+predict the label.
 
 **Contact.** For each pin a ray along x from the pin centre gives `h_i`, the finger
 travel at first touch (a miss means the pin never touches). Past contact the travel
@@ -85,9 +124,10 @@ bottomed out:  x_i = stroke,      F_fruit,i = k_f,i * (g - stroke)
 The pin bottoms out at `g* = stroke * (1 + k_s / k_f,i)`, where both expressions equal
 `k_s * stroke`, so the force is continuous. (The brief's
 `k_f * (d - h - stroke) + k_s * stroke` double-counts `k_s * stroke` and would jump
-there.) The **sensed** force is `k_s * x_i` — the sensor measures pin displacement —
-so it saturates at `k_s * stroke` while the force on the fruit keeps rising. The dataset
-stores the sensed force.
+there.) The **sensed** force is `k_s * x_i`, because the sensor measures pin
+displacement, so it saturates at `k_s * stroke` while the force on the fruit keeps
+rising. The dataset stores the sensed force in `X` and the true force on the fruit in
+`fruit_force`.
 
 **Flesh stiffness.** Each fruit draws one firmness `k_f`, log-uniform over
 `k_f_range_rel` times `k_f_reference` (0.5 N/mm, the nominal `k_s`), i.e. 0.075 to
@@ -107,6 +147,11 @@ the elastic value during the hold.
 **Closing.** Fast approach, slow zone, stop `extra_travel_mm` after the later of the
 two finger contacts, then hold. Recording starts `pre_contact_s` before the first
 contact, so grasps have different lengths.
+
+**Travel fractions.** Every method is scored at seven points of the squeeze: 5, 10, 20,
+40, 60, 80 and 100% of the travel after both fingers touch
+(`baseline.travel_fractions`). Below 100% only the samples up to that point are used; at
+100% the hold is included. This answers "how early, and at how little force, can we tell?".
 
 **Sensor.** The physics runs at 1 kHz; the sensor samples it at `sensor.sample_rate_hz`
 (40 Hz) and each pin reads
@@ -150,15 +195,18 @@ samples.
 | `both_contact_idx` | `[N]` | later of the two |
 | `hold_start_idx` | `[N]` | closing stops, hold begins |
 | `peak_fruit_force` | `[N]` | true total force on the fruit when closing stops [N] |
+| `fruit_force` | `[N, T]` | true force on the fruit at every sample [N]: the total over one finger's pins, for whichever finger presses harder. Used for the peak force at each travel fraction |
 | `y` | `[N]` | class id: 0 unripe, 1 ripe, 2 overripe (`class_names`), derived from `fruit_k_f_base` |
 | `soft_mask` | `[N, 50]` | 1 if the pin touched inside a soft patch |
 | `k_f_true` | `[N, 50]` | true local flesh stiffness [N/mm] |
 | `fruit_k_f_base` | `[N]` | the fruit's firmness [N/mm]: the regression target |
 | `fruit_*` | | width, length, taper, offset (3), tilt (2), n_patches |
 | `split`, `train_idx`, `val_idx`, `test_idx` | | 70 / 15 / 15 split |
-| `pin_yz`, `k_s`, `noise_sigma`, `dt`, `config_yaml` | | metadata |
+| `pin_yz`, `class_names`, `k_s`, `noise_sigma`, `dt` | | metadata |
+| `config_yaml` | | the complete config the file was generated with, as YAML text |
 
-The **test split uses held-out ranges**: fruit sizes and y/z/x offsets outside the
+A file generated before `fruit_force` was added does not have that key; regenerating
+with the same config gives the same data plus the key. The **test split uses held-out ranges**: fruit sizes and y/z/x offsets outside the
 train/val ranges (`fruit.ranges.heldout` in the config).
 
 Raw counts: set `sensor.save_counts: true` to also store `X_counts`, or convert on the
@@ -173,16 +221,17 @@ len_train = d["lengths"][d["train_idx"]]                            # mask the p
 
 Spikes (`data/spikes.npz`): `spikes [N, T, 102]` uint8, channels 0-50 = ON (50 pins,
 travel), 51-101 = OFF (same order), plus `thresholds` and the labels, splits and
-contact indices copied from the dataset. A signal spikes when it has changed by more
-than its threshold since its last spike. Because the readings are noisy, the force
-channels first pass through a causal moving average (`encoding.smooth_samples`); the
-per-pin offset has no effect, since only changes are encoded. The force threshold is
-one sigma of the smoothed noise, so noise alone fires each pin about 3 times a second,
-ON and OFF alike; the signal is the surplus of ON over OFF spikes. A threshold four
-times higher looks cleaner but throws the signal away with the noise.
+contact indices copied from the dataset. The file does not store its config. A signal
+spikes when it has changed by more than its threshold since its last spike. Because the
+readings are noisy, the force channels first pass through a causal moving average
+(`encoding.smooth_samples`); the per-pin offset has no effect, since only changes are
+encoded. The force threshold is one sigma of the smoothed noise, so noise alone fires
+each pin about 3 times a second, ON and OFF alike; the signal is the surplus of ON over
+OFF spikes. A threshold four times higher looks cleaner but throws the signal away with
+the noise.
 
-To swap in another simulator (e.g. a MuJoCo soft body), produce an `.npz` with the
-same keys; the baseline and the encoder only read this file.
+To swap in another simulator, produce an `.npz` with the same keys; the baseline, the
+encoder and the models only read these keys.
 
 ## Physics baseline
 
@@ -191,14 +240,13 @@ contact travels `h`; a pin counts as touching only if its ramp is `detect_sigma`
 sigmas strong. The zero level `b` is then the mean reading before contact and a straight
 line through the samples after contact gives the slope and `h_i`. Each pin is also given
 a straight-line drift term (`baseline.fit_drift`), solved together with the slope. The
-slope is `F_i / (d - h_i)`, the effective stiffness; nothing comes from the ground truth. The series
-formula is inverted to get `k_f,i`, and the fruit stiffness is the travel-weighted mean
-`sum (d - h_i) k_f,i / sum (d - h_i)`. Two thresholds on that value (fitted on train)
-give the class. A pin is flagged as a soft spot when its slope is clearly below the
-rest of the same fruit: more than `z` standard errors below, and below a ratio of, the
-precision-weighted mean over the fruit's pins (both chosen on train). The evaluation
-repeats all of this using only the first 20-100 % of the travel after both-finger
-contact; at 100 % the hold is used as well.
+slope is `F_i / (d - h_i)`, the effective stiffness; nothing comes from the ground truth.
+The series formula is inverted to get `k_f,i`, and the fruit stiffness is the
+travel-weighted mean `sum (d - h_i) k_f,i / sum (d - h_i)`. Two thresholds on that value
+(fitted on train) give the class. A pin is flagged as a soft spot when its slope is
+clearly below the rest of the same fruit: more than `z` standard errors below, and below
+a ratio of, the precision-weighted mean over the fruit's pins (both chosen on train).
+All of this is repeated at each travel fraction.
 
 Two things make soft-spot detection work at all with the measured sensor noise:
 
@@ -208,6 +256,8 @@ Two things make soft-spot detection work at all with the measured sensor noise:
   before contact and holds for 1 s.
 - **Pins are compared with the whole fruit, not just their neighbours**, and each pin's
   own uncertainty is taken into account. A neighbour-only ratio test was far too noisy.
+
+The baseline inverts the simulator's own formula, so this simulator favours it.
 
 ## Learned models
 
@@ -219,28 +269,32 @@ estimate. Sharing weights across pins is what lets them handle fruit positions o
 the training range.
 
 - **LSTM**: reads the readings directly, each pin zeroed on its first second.
-- **SNN**: leaky integrate-and-fire neurons (snnTorch, surrogate gradient) reading the
-  delta spikes. The output is the membrane potential of a neuron without a threshold.
+- **SNN**: leaky integrate-and-fire neurons reading the delta spikes, trained with a
+  surrogate gradient. Per pin there is a spiking layer and a recurrent spiking layer; the
+  pooled spikes feed a third spiking layer, and the output is the membrane potential of a
+  neuron without a threshold. The neuron is written out by hand in `models/nets.py`
+  (faster than calling snnTorch at every step); `tests/test_models.py` checks that it
+  gives the same spikes and gradients as `snntorch.Leaky`.
 
-Training ([models/train.py](models/train.py)) takes the loss at the cut index of all five
-travel fractions at once, mirrors the pin grid at random (firmness does not depend on
-orientation), and keeps the weights with the lowest validation loss. Hyperparameters are
-under `models` in the config.
+Options, set per model under `models` in the config:
 
-Test split, one training run each (450 grasps, so about 1.5 points of sampling error):
+| Key | Values | Meaning |
+|---|---|---|
+| `pool` (both) | `attention`, `mean` | how the pins are combined. Attention is a weighted average whose weights the model computes; it needs a division across pins, which is not a plain spiking operation |
+| `neuron` (SNN) | `lif`, `adlif` | `adlif` gives every neuron a second, slower variable (adaptation), so it remembers for longer |
+| `bias` (SNN) | `true`, `false` | `false` removes the constant input of the spiking layers, so a neuron can only fire in response to spikes |
+| `init_rate` (SNN) | number or `null` | with `bias: false`: scale the starting weights until each layer fires about this often per step. Without it a bias-free SNN starts almost silent and does not train |
 
-| Travel used | Baseline accuracy | LSTM accuracy | Baseline firmness error | LSTM firmness error |
-|---|---|---|---|---|
-| 20 % | 84.0 % | 83.3 % | 15.2 % | 16.4 % |
-| 40 % | 84.4 % | 88.4 % | 14.1 % | 14.5 % |
-| 60 % | 85.8 % | 88.9 % | 12.8 % | 12.9 % |
-| 80 % | 89.1 % | 90.0 % | 10.7 % | 11.7 % |
-| 100 % | 93.1 % | 90.2 % | 7.0 % | 10.3 % |
+Training ([models/train.py](models/train.py)) takes the loss at the cut index of all
+seven travel fractions at once (weighted by `models.fraction_weights`), mirrors the pin
+grid at random (firmness does not depend on orientation), and keeps the weights with the
+lowest validation loss.
 
-The LSTM is level with the baseline for most of the squeeze and behind it once the hold
-is included. The baseline inverts the simulator's own formula, so this simulator favours
-it. The SNN has not had a full training run yet; a 15-epoch trial reached 84 % at full
-travel.
+**Results** are in [EXPERIMENTS.md](EXPERIMENTS.md), one entry per experiment. In short:
+the LSTM is 1 to 4 points ahead of the baseline at 20 to 80% travel and behind it at full
+travel (five seeds). The best SNN so far (attention pooling, adaptive neurons, no biases;
+one seed) is within half a point of the LSTM at full travel and 3 to 5 points behind it
+earlier.
 
 ## PLACEHOLDER values to replace with measurements
 
@@ -261,6 +315,7 @@ travel.
 | `closing.hold_s` | 1 s | hold time |
 | `sensor.drift_sigma_N_per_s` | 0.03 N/s | baseline drift during a grasp |
 | `sensor.counts.nonlinearity`, `gap0_mm` | linear, 12 mm | shape of the counts-vs-displacement curve |
+| `force_budget.widths_mm`, `length_to_width`, `taper` | 25 / 32.5 / 40 mm, 1.15, 0.3 | representative fruit for the force budget |
 
 Rough values taken from one hand-pressed single-pin log (tagged `MEASURED` in the
 config); redo them with a calibration run at known displacements or loads:
@@ -271,7 +326,6 @@ config); redo them with a calibration run at known displacements or loads:
 | `sensor.noise_sigma_N` | 0.11 N | 44 counts at 400 counts/N |
 | `sensor.offset_sigma_N` | 0.7 N | signal stayed 0.66 N (std) higher after each release |
 | `sensor.counts.gain_counts_per_N`, `offset_counts` | 400, 50670 | median press 2000 counts, assumed to be a full 10 mm stroke (5 N) |
-| `force_budget.widths_mm`, `length_to_width`, `taper` | 25 / 32.5 / 40 mm, 1.15, 0.3 | representative fruit for the budget |
 
 Taken from the finger CAD: 5 x 5 pins at 7.5 mm pitch, 4 mm tip collar on a 3 mm rod.
 `k_s = 0.5 N/mm` is the measured constant of the 0.4 x 5 x 30 mm spring. The 8 N bruise

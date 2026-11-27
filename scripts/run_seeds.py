@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Repeat the physics baseline and a learned model over several seeds, and summarise.
 
-    python scripts/run_seeds.py --name 03_snn_lr001 --model snn --seeds 0 1 2
-    python scripts/run_seeds.py --name 03_snn_lr001 --model snn --seeds 0 1 2 3 4   (adds seeds 3 and 4)
+    python scripts/run_seeds.py --name 06_snn_example --model snn --seeds 0 1 2
+    python scripts/run_seeds.py --name 06_snn_example --model snn --seeds 0 1 2 3 4   (adds seeds 3 and 4)
 
-An experiment is one set of settings, kept in outputs/experiments/<name>/. Each seed
+An experiment is one set of settings, kept in outputs/experiments/<name>/. Names are a
+two-digit number (a letter is added for variants run together), then a short description:
+05c_snn_adlif_nobias. Each seed
 generates its own dataset (in memory, not saved) and starts the model from its own random
 weights, so the spread covers both the data and the training. The baseline and the model
 are scored on the same test grasps for each seed.
@@ -15,6 +17,8 @@ weights as <name>/<model>_seed<k>.pt. Everything
 printed also goes to <name>/<model>.log. Seeds that already have a file are not rerun;
 delete the file to redo one. A name cannot be reused with different settings. Asking
 only for seeds that are already done just prints the summary again.
+
+scripts/list_experiments.py lists every result file on disk.
 """
 from __future__ import annotations
 
@@ -119,7 +123,7 @@ def main() -> None:
     ap.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2, 3, 4])
     ap.add_argument("--model", default="lstm", choices=["lstm", "snn", "lstm_spikes"],
                     help="lstm_spikes: the LSTM on the SNN's spike input")
-    ap.add_argument("--config", default=None)
+    ap.add_argument("--config", default=None, help="config file (default: config.yaml in the project root)")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = ap.parse_args()
 

@@ -7,6 +7,7 @@ Expects the CapSense tuner CSV layout: a "Time" column and a "Raw_*" column.
 Prints the sample rate, noise, drift, press amplitudes and how far the signal
 fails to return after each release, then converts them to the simulator's
 units under the stated assumption that a press is a full pin stroke.
+The plot goes to outputs/figures/sensor_log.png.
 """
 from __future__ import annotations
 
@@ -108,7 +109,7 @@ def main() -> None:
     ax1.plot(t[peaks], xs[peaks], "o", color=INK, ms=6, mec="white", mew=1.2, label="press peak")
     ax1.set_ylabel("raw counts")
     ax1.set_xlabel("time [s]")
-    ax1.set_title("Single-pin CapSense log: seven presses")
+    ax1.set_title(f"Single-pin CapSense log: {len(peaks)} presses")
     ax1.legend(loc="upper left")
 
     ax2.plot(t[quiet], x[quiet], color=C_RAW, lw=1.0)
@@ -117,8 +118,8 @@ def main() -> None:
     ax2.set_xlabel("time [s]")
     ax2.set_title(f"Untouched signal: noise sigma {sigma:.0f} counts around a slow drift (dashed)")
     fig.tight_layout()
-    out = resolve("outputs/sensor_log.png")
-    out.parent.mkdir(exist_ok=True)
+    out = resolve("outputs/figures/sensor_log.png")
+    out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out)
     print(f"\nPlot -> {out}")
 

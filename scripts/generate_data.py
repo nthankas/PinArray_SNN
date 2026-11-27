@@ -2,7 +2,9 @@
 """Generate the grasp dataset and a sanity plot (pin forces vs finger travel, one grasp per class).
 
     python scripts/generate_data.py                 # 3000 grasps -> data/grasps.npz
-    python scripts/generate_data.py --n 500 --out data/small.npz
+    python scripts/generate_data.py --n 500 --out data/grasps_n500.npz
+
+The plot always goes to outputs/figures/sanity_forces.png.
 """
 from __future__ import annotations
 
@@ -80,7 +82,7 @@ def main() -> None:
     print(f"\nGenerated {len(data['y'])} grasps in {t_gen:.1f} s -> {out} "
           f"({out.stat().st_size / 1e6:.0f} MB)")
     print(f"X shape {data['X'].shape}, grasp length {data['lengths'].min()}-{data['lengths'].max()} samples")
-    for s, name in enumerate(("train", "val", "test")):
+    for name in ("train", "val", "test"):
         idx = data[f"{name}_idx"]
         counts = np.bincount(data["y"][idx], minlength=len(names))
         w = data["fruit_width"][idx]
@@ -103,7 +105,7 @@ def main() -> None:
         print(f"  {n:9s} median {np.median(pk):5.2f} N, max {pk.max():5.2f} N, "
               f"over threshold in {(pk > limit).mean():6.1%} of grasps")
 
-    fig_path = resolve("outputs/sanity_forces.png")
+    fig_path = resolve("outputs/figures/sanity_forces.png")
     plot_sanity(data, fig_path)
     print(f"Sanity plot -> {fig_path}")
 

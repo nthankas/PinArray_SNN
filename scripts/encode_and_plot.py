@@ -3,6 +3,9 @@
 
     python scripts/encode_and_plot.py
 
+The plot goes to outputs/figures/spike_rasters.png. The spike file is for inspection and
+for other tools: training (run_seeds.py) encodes its own data in memory and does not read it.
+
 Output .npz (encoding.path):
     spikes      [N, T, 102] uint8   channels 0-50 = ON (50 pins, travel), 51-101 = OFF (50 pins, travel)
     thresholds  [51]                per-signal delta thresholds
@@ -37,33 +40,33 @@ def plot_rasters(data: dict, spikes: np.ndarray, out: Path) -> None:
     for c, (ax, name) in enumerate(zip(axes, names)):
         i = int(data["train_idx"][np.argmax(data["y"][data["train_idx"]] == c)])
         n = int(data["lengths"][i])
-        t_ms = data["t"][:n]            # seconds (name kept short; axis label says s)
+        t_s = data["t"][:n]            # seconds
         tt, ch = np.nonzero(spikes[i, :n])
         on = ch < n_sig
-        ax.scatter(t_ms[tt[on]], ch[on], s=16, marker="|", color=C_ON, lw=1.0, label="ON spikes")
-        ax.scatter(t_ms[tt[~on]], ch[~on], s=16, marker="|", color=C_OFF, lw=1.0, label="OFF spikes")
+        ax.scatter(t_s[tt[on]], ch[on], s=16, marker="|", color=C_ON, lw=1.0, label="ON spikes")
+        ax.scatter(t_s[tt[~on]], ch[~on], s=16, marker="|", color=C_OFF, lw=1.0, label="OFF spikes")
 
         # event markers: each finger's first contact (the later one is the both-contact time), hold start
         idx_l, idx_r = data["finger_contact_idx"][i]
         idx_both = data["both_contact_idx"][i]
-        t_hold = t_ms[data["hold_start_idx"][i]]
-        ax.axvline(t_ms[idx_l], color=INK, lw=1.1, ls="--")
-        ax.axvline(t_ms[idx_r], color=INK, lw=1.1, ls=":")
-        ax.axvline(t_ms[idx_both], color=INK, lw=3.0, alpha=0.22)
+        t_hold = t_s[data["hold_start_idx"][i]]
+        ax.axvline(t_s[idx_l], color=INK, lw=1.1, ls="--")
+        ax.axvline(t_s[idx_r], color=INK, lw=1.1, ls=":")
+        ax.axvline(t_s[idx_both], color=INK, lw=3.0, alpha=0.22)
         ax.axvline(t_hold, color=MUTED, lw=1.1, ls="-.")
         ax.axhline(n_sig - 0.5, color=MUTED, lw=0.8)
         top = 2 * n_sig + 1
         later = "L" if idx_l > idx_r else "R"
         for side, idx in (("L", idx_l), ("R", idx_r)):
             if side == later:    # label to the right; this line is also the both-contact time
-                ax.text(t_ms[idx], top, f" {side} finger contact = both fingers in contact",
+                ax.text(t_s[idx], top, f" {side} finger contact = both fingers in contact",
                         ha="left", va="bottom", fontsize=8.5)
             else:
-                ax.text(t_ms[idx], top, f"{side} finger contact ", ha="right", va="bottom", fontsize=8.5)
+                ax.text(t_s[idx], top, f"{side} finger contact ", ha="right", va="bottom", fontsize=8.5)
         ax.text(t_hold, top, " hold starts", ha="left", va="bottom", fontsize=8.5, color=MUTED)
 
         ax.set_ylim(-1.5, 2 * n_sig + 0.5)
-        ax.set_xlim(t_ms[0], t_ms[-1])
+        ax.set_xlim(t_s[0], t_s[-1])
         ax.set_yticks([12, 37, 50, 51 + 12, 51 + 37, 101])
         ax.set_yticklabels(["ON  L pins", "ON  R pins", "ON  travel", "OFF L pins", "OFF R pins", "OFF travel"],
                            fontsize=8.5)
@@ -112,7 +115,7 @@ def main() -> None:
           ", ".join(f"{n} {per_grasp[data['y'] == c].mean():.0f}" for c, n in enumerate(names)))
     print(f"noise-only spike rate before contact: {rate:.2f} Hz per pin (ON + OFF)")
 
-    fig_path = resolve("outputs/spike_rasters.png")
+    fig_path = resolve("outputs/figures/spike_rasters.png")
     plot_rasters(data, spikes, fig_path)
     print(f"Raster plot -> {fig_path}")
 

@@ -5,7 +5,6 @@ import numpy as np
 import pytest
 
 torch = pytest.importorskip("torch")
-pytest.importorskip("snntorch")
 
 from models.data import cut_table, lstm_inputs, permute_pins, pin_symmetries, pin_view, snn_inputs  # noqa: E402
 from models.nets import PinLSTM, PinSNN  # noqa: E402
@@ -68,7 +67,7 @@ def test_cuts_increase_with_travel(cfg, data):
 
 def test_snn_neuron_matches_snntorch():
     """The neuron written out in PinSNN gives the same spikes and gradients as snntorch.Leaky."""
-    import snntorch as snn
+    snn = pytest.importorskip("snntorch")       # the only place snntorch is used
     from snntorch import surrogate
 
     torch.manual_seed(0)
