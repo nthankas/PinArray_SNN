@@ -437,8 +437,20 @@ Sensor faults, 3 seeds (`evaluate.py robustness`, nothing refitted), test accura
   the whole grasp 1.01, 1.35, 2.09 at 1, 1.5, 2x noise, against 0.92 to 1.05 at 80% travel).
   The delta encoder's threshold was set on the training noise; at 2x noise the input spike rate
   is 2.5x (0.048 to 0.121 per channel per step), and during the hold, when the true force barely
-  changes, these extra spikes read as stiffness. A threshold scaled with the noise level would
-  probably help; not tried.
+  changes, these extra spikes read as stiffness.
+- Scaling each grasp's force threshold with the noise measured in its first second (before
+  contact) does not help; it makes things worse (3 seeds, nothing retrained; scratch analysis,
+  not in the repo). SNN accuracy at 20 / 80% travel / whole grasp:
+
+  | Noise | Fixed threshold | Scaled threshold |
+  |---|---|---|
+  | 1x | 81.0 / 87.6 / 90.9 | 80.4 / 87.3 / 90.1 |
+  | 1.5x | 69.5 / 80.4 / 81.0 | 45.3 / 50.8 / 49.0 |
+  | 2x | 55.6 / 65.0 / 56.0 | 35.0 / 36.1 / 34.8 |
+
+  A higher threshold also removes spikes from real force changes, and the SNN was trained on
+  the spike counts the training threshold gives. Training with varied noise is the likelier
+  fix; not tried.
 
 Energy per 25 ms step (`evaluate.py energy`, 45 nm figures, same convention as before): LSTM
 3985 nJ, SNN dense 3509 nJ, SNN event-driven 265 nJ (15x less than the LSTM; 211 nJ in the hold).
