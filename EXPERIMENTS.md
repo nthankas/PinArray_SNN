@@ -15,7 +15,7 @@ from the pin forces, decides earlier, uses less energy and responds faster.
 | The SNN holds up when the brake is softer | Trained at 43 kPa, tested at 17 kPa: SNN loses 5 to 10 points, baseline and LSTM 7 to 23 at 5 to 80% travel, and the SNN is the most accurate from 40% on (3 seeds) | Supported (one simulator) |
 | The SNN uses less energy | About 15x less than the LSTM per step on event-driven hardware (standard 45 nm figures, MuJoCo models); no saving on a CPU or GPU (dense count) | Supported, with caveats |
 | The SNN decides and responds faster | The K-steps stopping rule is uninformative and GPU timings are not a fair streaming comparison (mujoco_rigid_43kpa) | Not supported |
-| Robust to sensor faults | All three lose at most about 5 points with 10 of 50 pins dead; with 2x noise the SNN falls to 51 to 65%, the LSTM to 63 to 83% (MuJoCo, 3 seeds) | Weak for the SNN under noise |
+| Robust to sensor faults | All three lose at most about 5 points with 10 of 50 pins dead; with 2x noise the SNN falls to 51 to 65%, the LSTM to 63 to 83% (MuJoCo, 3 seeds). Trained with noisier data, the SNN keeps 60 to 85% at 2x, for 3 to 5 points on clean data (1 seed, noiseaug) | Weak for the SNN; fixable by noise training (1 seed) |
 | Works on a deformable fruit | Trained on rigid fruit: all fall to 42 to 56%; firmness about 2x underestimated because neighbouring pins share the flesh's deformation (1 seed) | Not supported without recalibration |
 
 Not modelled in any result so far: the pneumatic brake during sensing (pins held fixed in the
@@ -472,6 +472,31 @@ rigid fruit (and the analytic model) treat the pins as independent springs. With
 factor per method fitted on 50 of the deformable grasps (about x2) and scored on the other 400
 (scratch analysis, not in the repo), 100% travel: baseline 52 -> 80, LSTM 51 -> 87, SNN 55 -> 85;
 20% travel: 47 -> 73, 43 -> 71, 42 -> 63.
+
+## mujoco_rigid_43kpa_noiseaug (2026-11-28)
+
+Question: does training on noisier data fix the SNN's noise fragility? Settings as
+mujoco_rigid_43kpa, seed 0, LSTM and SNN. The white noise of each train and val grasp was
+multiplied by a factor drawn from U(1, 2.5); test grasps unchanged. Scratch wrapper around
+`scripts/train.py`, not in the repo (the experiment folder's config does not show the
+augmentation). The stored baseline scores in this folder use thresholds fitted on the noisy
+training grasps; the numbers below refit them on clean ones, as `evaluate.py` does.
+
+Test accuracy %, seed 0, at 5 / 20 / 80% travel / whole grasp, original -> noise-trained:
+
+| Noise | LSTM | SNN |
+|---|---|---|
+| 1x | 80.2 / 85.1 / 89.8 / 91.1 -> 76.2 / 81.8 / 89.1 / 90.7 | 73.1 / 78.2 / 87.1 / 89.1 -> 68.4 / 74.9 / 83.8 / 85.3 |
+| 2x | 66.4 / 72.0 / 83.1 / 86.4 -> 68.4 / 76.4 / 86.7 / 86.4 | 50.7 / 53.6 / 63.8 / 40.4 -> 59.8 / 66.7 / 77.3 / 84.9 |
+| 3x | 52.4 / 54.0 / 70.4 / 76.4 -> 62.9 / 69.6 / 83.1 / 81.8 | 39.6 / 42.2 / 49.6 / 34.0 -> 50.2 / 54.4 / 66.4 / 74.9 |
+
+- The SNN no longer breaks down in the hold under noise (whole grasp at 2x: 40 -> 85%) and gains
+  9 to 14 points at 2x before it. It pays 3 to 5 points on clean data.
+- The LSTM gains less (it was already robust) and pays 0.4 to 4 points on clean data.
+- Dead pins: unchanged (at most 4.6 points lost with 10 dead).
+- Brake at 17 kPa, change from 43 kPa at 5 to 80% travel: SNN -5.1 to -9.3, LSTM -7.1 to
+  -22.7, as without noise training; the LSTM's whole-grasp collapse (-41.6) remains.
+- One seed. Worth a config option and three seeds if the robustness result is to be presented.
 
 ## Code changes that affect comparisons
 
