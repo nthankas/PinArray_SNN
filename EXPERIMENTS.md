@@ -578,3 +578,6 @@ below; the LSTM tolerates 6 bits.
   (`test_deformcal_*`) are different fruits' stiffness scales; the rigid fruit is unchanged.
 - 2026-11-28: new optional settings (`models.train_noise_factor`, `train_drift_factor`,
   `detrend_samples`, `closing.slow_speed_range_mm_s`). Unset, nothing changes.
+- 2026-11-28: the SNN's neuron update is one function (`models.nets.neuron_step`), and `scripts/train.py --compile`
+  compiles it: a training step is 1.6x faster with the same outputs (gradients agree to 3e-9 relative). Off by
+  default. The stored results of mujoco_rigid_43kpa reproduce to 2.4e-7.

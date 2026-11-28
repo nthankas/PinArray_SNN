@@ -65,6 +65,16 @@ class _Spike(torch.autograd.Function):
         return grad / (ctx.slope * u.abs() + 1.0) ** 2, None
 
 
+def neuron_step(m, s, w, current, beta, rho, gain_m, gain_s, slope: float):
+    """One time step of a layer: (potential, spike, adaptation) from the previous ones and the input current.
+    w is subtracted scaled by the leak (1 - beta): a steady input I then settles at I / ((1 - beta)(1 + a))
+    instead of I / (1 - beta), at most halved, as in the paper. scripts/train.py --compile compiles this function."""
+    m = beta * m + current - s.detach()
+    m = m - (1 - beta) * w
+    s = _Spike.apply(m - 1.0, slope)
+    return m, s, rho * w + gain_m * m + gain_s * s
+
+
 class PinSNN(nn.Module):
     """Leaky integrate-and-fire network trained with a surrogate gradient: per pin (shared weights)
     4 spike inputs -> LIF layer -> recurrent LIF layer; the pooled layer-2 spikes -> LIF layer ->
@@ -102,14 +112,12 @@ class PinSNN(nn.Module):
             self.adapt_a = nn.Parameter(torch.empty(3, hidden).uniform_(0.0, 1.0))
             self.adapt_b = nn.Parameter(torch.empty(3, hidden).uniform_(0.0, 2.0))
 
-    def spike(self, mem: torch.Tensor) -> torch.Tensor:
-        return _Spike.apply(mem - 1.0, self.slope)
-
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         x = pin_view(x.float(), self.n_pins)                       # [B, T, P, 4]
         b, t, p, _ = x.shape
         x = x.reshape(b, t, p * 4).transpose(0, 1).reshape(t, b * p, 4)
         betas = [beta.clamp(0, 1) for beta in (self.beta1, self.beta2, self.beta3)]
+        rho = gain_m = gain_s = x.new_zeros(3, 1)                  # lif: no adaptation, w stays 0
         if self.adaptive:
             rho = self.adapt_rho.clamp(0, 1)
             gain_m, gain_s = (1 - rho) * self.adapt_a.clamp(0, 1), (1 - rho) * self.adapt_b.clamp(0, 2)
@@ -125,15 +133,7 @@ class PinSNN(nn.Module):
             for current in currents.unbind(0):
                 if rec is not None:
                     current = current + rec(s)
-                m = betas[i] * m + current - s.detach()
-                if self.adaptive:
-                    # w is subtracted scaled by the leak (1 - beta): a steady input I then settles at
-                    # I / ((1 - beta)(1 + a)) instead of I / (1 - beta), at most halved, as in the paper
-                    m = m - (1 - betas[i]) * w
-                s_new = self.spike(m)
-                if self.adaptive:
-                    w = rho[i] * w + gain_m[i] * m + gain_s[i] * s_new
-                s = s_new
+                m, s, w = neuron_step(m, s, w, current, betas[i], rho[i], gain_m[i], gain_s[i], self.slope)
                 ss.append(s)
                 if potentials:
                     ms.append(m)

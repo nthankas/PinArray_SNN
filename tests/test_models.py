@@ -13,7 +13,7 @@ from analysis.latency import decide  # noqa: E402
 from analysis.report import table  # noqa: E402
 from analysis.robustness import dead_pin_readings  # noqa: E402
 from models.data import cut_table, lstm_inputs, permute_pins, pin_symmetries, pin_view, snn_inputs  # noqa: E402
-from models.nets import PinLSTM, PinSNN  # noqa: E402
+from models.nets import PinLSTM, PinSNN, neuron_step  # noqa: E402
 from models.operations import lstm_operations, snn_operations_dense, snn_operations_events  # noqa: E402
 from sim.config import load_config  # noqa: E402
 from sim.dataset import generate_dataset, generate_grasp, sensor_part  # noqa: E402
@@ -68,11 +68,10 @@ def test_snn_neuron_matches_snntorch():
     model = PinSNN(50, 6)
     lif = snn.Leaky(beta=model.beta1.detach().clone(), learn_beta=True, spike_grad=surrogate.fast_sigmoid(slope=model.slope))
     current = (2.0 * torch.rand(60, 3, 6)).requires_grad_()
-    m = s = mem = torch.zeros(3, 6)
+    m = s = w = mem = torch.zeros(3, 6)
     ours, theirs = [], []
     for step in range(60):
-        m = model.beta1.clamp(0, 1) * m + current[step] - s.detach()
-        s = model.spike(m)
+        m, s, w = neuron_step(m, s, w, current[step], model.beta1.clamp(0, 1), 0.0, 0.0, 0.0, model.slope)   # 0: plain lif
         spk, mem = lif(current[step], mem)
         ours.append(s)
         theirs.append(spk)
