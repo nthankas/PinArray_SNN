@@ -19,7 +19,7 @@ from torch import nn
 
 from baselines.physics import peak_force_at, run_baseline, travel_cut_indices
 from sim.config import ROOT
-from sim.dataset import generate_dataset, ripeness_class
+from sim.dataset import generate_dataset, ripeness_class, sensor_part
 
 from .data import cut_table, log_firmness, lstm_inputs, permute_pins, pin_symmetries, snn_inputs
 from .nets import PinLSTM, PinSNN
@@ -171,6 +171,10 @@ def train_and_evaluate(kind: str, data: dict, cfg: dict, device: str, log=print)
     fractions = cfg["baseline"]["travel_fractions"]
     n_pins = data["X"].shape[2] - 1
     torch.manual_seed(int(cfg["seed"]))
+    if cfg["models"].get("train_noise_factor") or cfg["models"].get("train_drift_factor"):
+        data = noisier(data, cfg)
+        log(f"train and val grasps: noise x U{cfg['models'].get('train_noise_factor')}, drift x "
+            f"U{cfg['models'].get('train_drift_factor')}; test grasps unchanged")
     inputs = lstm_inputs(data, cfg) if kind == "lstm" else snn_inputs(data, cfg)
     target = log_firmness(data)
     mean, std = float(target[data["train_idx"]].mean()), float(target[data["train_idx"]].std())
@@ -196,6 +200,24 @@ def train_and_evaluate(kind: str, data: dict, cfg: dict, device: str, log=print)
             f"{name} {s['rate']:.3f} ({100 * s['silent']:.0f}% of neurons never fire)"
             if "silent" in s else f"{name} {s['rate']:.3f}" for name, s in info["spikes"].items()))
     return model, mean, std, info
+
+
+def noisier(data: dict, cfg: dict) -> dict:
+    """data with the white noise (and the drift) of each train and val grasp multiplied by a factor drawn per grasp
+    from models.train_noise_factor (train_drift_factor) [low, high]. Test grasps unchanged."""
+    idx = np.concatenate([data["train_idx"], data["val_idx"]])
+    X = np.array(data["X"], copy=True)
+    base = sensor_part(cfg, data, idx)
+    for stream, (key, setting) in enumerate((("train_noise_factor", "noise_sigma_N"),
+                                             ("train_drift_factor", "drift_sigma_N_per_s")), start=7):
+        if not cfg["models"].get(key):
+            continue
+        double = copy.deepcopy(cfg)
+        double["sensor"][setting] *= 2
+        part = sensor_part(double, data, idx) - base                    # this part of the sensor model alone
+        factor = np.random.default_rng([int(cfg["seed"]), stream]).uniform(*cfg["models"][key], len(idx))
+        X[idx, :, :-1] += (factor.astype(np.float32) - 1)[:, None, None] * part
+    return {**data, "X": X}
 
 
 def match_initial_rates(model: nn.Module, x: torch.Tensor, target: float, log=print) -> None:

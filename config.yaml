@@ -80,6 +80,8 @@ closing:
   slow_zone_gap_mm: 48.0      # PLACEHOLDER: below this gap the fingers move at slow speed
   fast_speed_mm_s: 10.0       # PLACEHOLDER: per-finger speed during the approach
   slow_speed_mm_s: 1.0        # PLACEHOLDER: per-finger speed in the slow zone (slow because the sensor is 40 Hz)
+  # slow_speed_range_mm_s: [0.5, 2.0]   # MuJoCo data: each grasp draws its slow speed log-uniform from this range
+  #                                     #   instead (not set by default, so cached datasets still match)
   extra_travel_mm: 2.0        # PLACEHOLDER: per-finger travel after both-finger contact (see force budget)
   hold_s: 1.0                 # PLACEHOLDER: hold duration after closing stops
   sim_rate_hz: 1000.0         # SIM CHOICE: physics time step rate (the sensor then samples this)
@@ -143,6 +145,13 @@ models:
   fraction_weights: [1, 1, 1, 1, 1, 1, 1]   # loss weight of each entry of baseline.travel_fractions. Doubling the
                                             #   first three made the LSTM slightly worse at every cut (experiment 02).
   log_every: 10               # print the losses every this many epochs
+  # Robustness settings, not set by default so that earlier experiments still match their configs:
+  # train_noise_factor: [1.0, 2.5]   # train the LSTM and the SNN on noisier readings: each train and val grasp's
+  #                                  #   white noise times a factor drawn from this range (test grasps and the
+  #                                  #   baseline unchanged)
+  # train_drift_factor: [0.0, 6.0]   # the same for the drift (6 x 0.03 = 0.18 N/s)
+  # detrend_samples: 100             # LSTM and SNN inputs: remove each pin's offset and drift fitted on these first
+  #                                  #   samples (before contact), as the physics baseline does
   # pool: how the pins are combined, "attention" (weighted average, weights computed by the model) or "mean".
   #   Up to experiment 03 the LSTM used attention and the SNN the mean.
   #   With the mean the LSTM's training collapsed and the SNN was 4 to 12 points less accurate before full

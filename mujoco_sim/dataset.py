@@ -43,6 +43,11 @@ def generate_grasp(cfg: dict, index: int, split: str, pin_yz: np.ndarray, fruit:
         raise RuntimeError("could not sample a graspable fruit; check the config ranges")
     add_soft_patches(rng_stiff, cfg, shape)
     k_f, in_patch = pin_stiffness(rng_stiff, cfg, k_base, shape, pin_yz)
+    speeds = cfg["closing"].get("slow_speed_range_mm_s")
+    if speeds:                              # this grasp's closing speed, log-uniform over the range
+        cfg = copy.deepcopy(cfg)
+        cfg["closing"]["slow_speed_mm_s"] = float(np.exp(np.random.default_rng([int(cfg["seed"]), index, 4]).uniform(
+            *np.log(speeds))))
     if fruit == "rigid":
         grasp = run_grasp(cfg, ContactFruit(cfg, shape, k_f), rng_noise)
     else:

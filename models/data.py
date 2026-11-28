@@ -12,11 +12,29 @@ from baselines.physics import travel_cut_indices
 from encoding.delta import encode_grasps
 
 
+def detrended(X: np.ndarray, cfg: dict) -> np.ndarray:
+    """X with each pin's offset and linear drift removed, both fitted on the first models.detrend_samples
+    samples (before any pin touches: recordings start closing.pre_contact_s before the first contact), as the
+    physics baseline does. Unchanged when the setting is absent. Every cut is after contact, so the inputs a
+    model reads at a cut stay causal."""
+    n = cfg["models"].get("detrend_samples")
+    if not n:
+        return X
+    t = np.arange(X.shape[1], dtype=np.float32)
+    f = X[:, :n, :-1]
+    centred = t[:n] - t[:n].mean()
+    slope = (centred[None, :, None] * f).sum(axis=1, keepdims=True) / (centred ** 2).sum()
+    out = X.copy()
+    out[..., :-1] -= f.mean(axis=1, keepdims=True) + slope * (t - t[:n].mean())[None, :, None]
+    return out
+
+
 def lstm_inputs(data: dict, cfg: dict) -> np.ndarray:
     m = cfg["models"]
-    x = data["X"].copy()
+    X = detrended(data["X"], cfg)
+    x = X.copy()
     x -= x[:, :1, :]                                   # travel since the start; pins re-zeroed below
-    x[..., :-1] = data["X"][..., :-1] - data["X"][:, :m["zero_samples"], :-1].mean(axis=1, keepdims=True)
+    x[..., :-1] = X[..., :-1] - X[:, :m["zero_samples"], :-1].mean(axis=1, keepdims=True)
     x[..., :-1] /= m["force_scale_N"]
     x[..., -1] /= m["travel_scale_mm"]
     x[np.arange(x.shape[1])[None, :] >= data["lengths"][:, None]] = 0.0
@@ -24,7 +42,7 @@ def lstm_inputs(data: dict, cfg: dict) -> np.ndarray:
 
 
 def snn_inputs(data: dict, cfg: dict) -> np.ndarray:
-    return encode_grasps(data["X"], data["lengths"], cfg)
+    return encode_grasps(detrended(data["X"], cfg), data["lengths"], cfg)
 
 
 def log_firmness(data: dict) -> np.ndarray:
