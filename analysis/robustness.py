@@ -1,8 +1,9 @@
 """Test accuracy of the physics baseline, the LSTM and the SNN with more sensor noise and with dead pins.
 
 Only the test grasps change; what was fixed on clean data stays fixed (baseline thresholds and
-assumed noise, encoder threshold, LSTM input scaling). More noise: the test grasps are simulated
-again with a larger noise sigma, drawn as sigma times the same standard normals. Dead pins: k pins,
+assumed noise, encoder threshold, LSTM input scaling). More noise: each test grasp's noise is drawn
+again with a larger sigma, as sigma times the same standard normals (no physics is rerun, so MuJoCo
+experiments work too). Dead pins: k pins,
 drawn per grasp, read offset + drift + noise but no force; those dead at k are dead at larger k too.
 """
 from __future__ import annotations
@@ -18,7 +19,7 @@ from baselines.physics import classify, estimate_pins, fit_thresholds, fruit_sti
 from models.data import lstm_inputs, snn_inputs
 from models.nets import load_model
 from models.train import predict
-from sim.dataset import resimulate, ripeness_class
+from sim.dataset import ripeness_class, sensor_part
 from sim.plotstyle import MUTED, apply_style, plt
 
 METHODS = ("baseline", "lstm", "snn")
@@ -88,31 +89,29 @@ class Evaluator:
 
 
 def run_seed(snn_run: dict, lstm_run: dict, noise, dead, draws: int, device: str) -> dict:
-    if snn_run.get("simulator", "analytic") != "analytic":
-        raise SystemExit("robustness simulates the analytic test grasps again; it does not support MuJoCo experiments")
     ev = Evaluator(snn_run, lstm_run, device)
     cfg, data, te = ev.cfg, ev.data, ev.test_idx
     X_clean = data["X"][te]
-    readings, force = resimulate(cfg, data, te)
+    sensor = sensor_part(cfg, data, te)
     result = {"seed": snn_run["seed"], "noise": {}, "dead": {str(k): [] for k in dead}}
     for factor in noise:
         X = X_clean.copy()
         if factor != 1.0:
             noisy = copy.deepcopy(cfg)
             noisy["sensor"]["noise_sigma_N"] = cfg["sensor"]["noise_sigma_N"] * factor
-            X[..., :-1] = resimulate(noisy, data, te)[0]
+            X[..., :-1] += sensor_part(noisy, data, te) - sensor
         result["noise"][f"{factor:g}"] = [ev(X)]
     clean = result["noise"]["1"][0]
     result["reproduced"] = ev.reproduced(clean)
     if result["reproduced"] > 1e-6:
         raise SystemExit(f"clean test results differ from the stored ones by up to {result['reproduced']:.2e}")
-    n, p = readings.shape[0], readings.shape[2]
+    n, p = sensor.shape[0], sensor.shape[2]
     for draw in range(draws):
         order = np.argsort(np.random.default_rng([int(cfg["seed"]), 7919, draw]).random((n, p)), axis=1)
         for k in dead:
             mask = np.zeros((n, p), dtype=bool)
             np.put_along_axis(mask, order[:, :k], True, axis=1)
-            result["dead"][str(k)].append(clean if k == 0 else ev(dead_pin_readings(X_clean, readings - force, mask)))
+            result["dead"][str(k)].append(clean if k == 0 else ev(dead_pin_readings(X_clean, sensor, mask)))
         print(f"  seed {snn_run['seed']}: dead pins, draw {draw + 1} of {draws} done", flush=True)
     return result | {"test_grasps": int(n), "touching_pins_per_grasp": float((data["contact_idx"][te] >= 0).sum(1).mean())}
 

@@ -135,14 +135,16 @@ def generate_grasp(cfg: dict, index: int, split: str, pin_yz: np.ndarray) -> dic
     return sim
 
 
-def resimulate(cfg: dict, data: dict, idx: np.ndarray):
-    """Simulate the grasps idx of data again with cfg: (readings, true sensed force), both [n, T, P], zero padded."""
-    pin_yz = pin_grid(cfg)
-    readings, force = (np.zeros((len(idx), data["X"].shape[1], data["X"].shape[2] - 1), dtype=np.float32) for _ in range(2))
+def sensor_part(cfg: dict, data: dict, idx: np.ndarray) -> np.ndarray:
+    """Offset, drift and noise in the readings of grasps idx of data, as the sensor settings of cfg would make them
+    [n, T, P], zero padded. Both simulators draw them from the grasp's stream 3 and add them to the sensed force, so
+    no physics is rerun and MuJoCo datasets work too."""
+    out = np.zeros((len(idx), data["X"].shape[1], data["X"].shape[2] - 1), dtype=np.float32)
     for j, i in enumerate(idx):
-        g = generate_grasp(cfg, int(i), SPLITS[data["split"][i]], pin_yz)
-        readings[j, :len(g["force"])], force[j, :len(g["force"])] = g["force"], g["force_clean"]
-    return readings, force
+        n = int(data["lengths"][i])
+        out[j, :n] = apply_sensor(np.zeros((n, out.shape[2])), data["t"][:n], cfg,
+                                  np.random.default_rng([int(cfg["seed"]), int(i), 3]))
+    return out
 
 
 def generate_dataset(cfg: dict, n_grasps: int | None = None) -> dict:

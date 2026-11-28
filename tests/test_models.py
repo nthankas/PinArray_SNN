@@ -16,7 +16,8 @@ from models.data import cut_table, lstm_inputs, permute_pins, pin_symmetries, pi
 from models.nets import PinLSTM, PinSNN  # noqa: E402
 from models.operations import lstm_operations, snn_operations_dense, snn_operations_events  # noqa: E402
 from sim.config import load_config  # noqa: E402
-from sim.dataset import generate_dataset, resimulate  # noqa: E402
+from sim.dataset import generate_dataset, generate_grasp, sensor_part  # noqa: E402
+from sim.geometry import pin_grid  # noqa: E402
 from sim.geometry import pin_grid  # noqa: E402
 
 
@@ -136,19 +137,21 @@ def test_operation_counts():
 
 
 def test_evaluation_helpers(cfg, data):
-    """Simulating the test grasps again gives the same readings, more noise adds only noise, dead pins lose their
-    force; the force for an accuracy is read off the line; tables align."""
+    """The regenerated sensor part is the readings minus the sensed force, more noise adds only noise, dead pins lose
+    their force; the force for an accuracy is read off the line; tables align."""
     idx, louder = data["test_idx"], copy.deepcopy(cfg)
-    readings, force = resimulate(cfg, data, idx)
-    X = data["X"][idx]
-    np.testing.assert_array_equal(readings, X[..., :-1])
+    sensor, X = sensor_part(cfg, data, idx), data["X"][idx]
+    for j in (0, len(idx) - 1):
+        g = generate_grasp(cfg, int(idx[j]), "test", pin_grid(cfg))
+        np.testing.assert_allclose(sensor[j, :len(g["force"])], g["force"] - g["force_clean"], atol=1e-5)
+    force = X[..., :-1] - sensor
     louder["sensor"]["noise_sigma_N"] *= 3.0
-    extra = resimulate(louder, data, idx)[0] - readings
+    extra = sensor_part(louder, data, idx) - sensor
     valid = np.arange(X.shape[1])[None, :] < data["lengths"][idx][:, None]
     assert extra[valid].std() == pytest.approx(2.0 * cfg["sensor"]["noise_sigma_N"], rel=0.05) and not extra[~valid].any()
     dead = np.zeros(X.shape[:1] + (50,), dtype=bool)
     dead[:, [3, 30]] = True
-    out, live = dead_pin_readings(X, readings - force, dead), ~np.append(dead[0], False)
+    out, live = dead_pin_readings(X, sensor, dead), ~np.append(dead[0], False)
     np.testing.assert_array_equal(out[..., live], X[..., live])
     np.testing.assert_allclose(out[..., 3], X[..., 3] - force[..., 3], atol=1e-6)
     assert not out[~valid].any()

@@ -6,6 +6,8 @@ training seed and number of grasps; labels, firmness and geometry of every test 
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import yaml
 
@@ -69,4 +71,4 @@ def cross_sim(snn: str, lstm: str, data: str, experiments, device: str, seeds=No
             for m in METHODS] for j, f in enumerate(fractions)]))
         out += [{"metric": key, "method": m, "travel_fraction": f, "training_data": mean[m, "training"][j],
                  "test_data": mean[m, "test"][j], "test_data_file": data} for m in METHODS for j, f in enumerate(fractions)]
-    save("cross_simulator.csv", out, [f"{snn}/snn", f"{lstm}/lstm"])
+    save(f"cross_simulator_{Path(data).stem.replace('_seed{seed}', '')}.csv", out, [f"{snn}/snn", f"{lstm}/lstm"])
