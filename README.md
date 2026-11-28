@@ -37,7 +37,8 @@ Run from the project root. Each command has `--help`.
 | `python scripts/evaluate.py compare 03_matched_equal/lstm 05c_snn_adlif_nobias/snn` | accuracy, firmness error and peak force per travel fraction, and the force each method needs for an accuracy |
 | `python scripts/evaluate.py energy 03_matched_equal/lstm 05c_snn_adlif_nobias/snn` | operations and energy per time step (dense and event-driven) |
 | `python scripts/evaluate.py robustness --lstm 03_matched_equal --snn 05c_snn_adlif_nobias` | accuracy with more sensor noise and with dead pins, nothing refitted |
-| `python scripts/evaluate.py cross-sim --lstm <exp> --snn <exp> --data <file, {seed} allowed>` | saved models scored on another simulation of the same test grasps |
+| `python scripts/evaluate.py cross-sim --lstm <exp> --snn <exp> --data <files, {seed} allowed>` | saved models scored on other simulations of the same test grasps (other brake pressures, deformable fruit) |
+| `python scripts/evaluate.py latency --lstm <exp> --snn <exp>` | when each method's class settles after both fingers touch, and compute time per step |
 | `python scripts/evaluate.py index` | one row per result file |
 | `python scripts/evaluate.py all --lstm <exp> --snn <exp>` | compare, energy, robustness and index |
 | `python scripts/simulate.py grasp [--fruit deformable] [--view] [--frames 3]` | one MuJoCo grasp: summary, force plot, viewer, frames |
@@ -58,7 +59,7 @@ outputs/experiments/<name>/   one folder per experiment: <model>_seed<k>.json (r
                               version, loss history), <model>_seed<k>.pt (weights), <model>.log
 outputs/report/               figures and tables of evaluate.py, e.g. accuracy_vs_travel.png,
                               force_vs_accuracy.csv, energy_per_step.png, robustness_noise.png,
-                              cross_simulator.csv, index.csv; each names its experiments and commit
+                              cross_simulator_<test set>.csv, index.csv; each names its experiments and commit
 outputs/demo/                 plots and frames of scripts/simulate.py
 data/mujoco/                  cached MuJoCo training data
 ```

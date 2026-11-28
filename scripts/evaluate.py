@@ -4,7 +4,7 @@
     python scripts/evaluate.py compare 03_matched_equal/lstm 05c_snn_adlif_nobias/snn   # or <experiment>: all its models
     python scripts/evaluate.py energy 03_matched_equal/lstm 05c_snn_adlif_nobias/snn
     python scripts/evaluate.py robustness --lstm 03_matched_equal --snn 05c_snn_adlif_nobias
-    python scripts/evaluate.py cross-sim --lstm 03_matched_equal --snn 05c_snn_adlif_nobias --data data/test_seed{seed}.npz
+    python scripts/evaluate.py cross-sim --lstm 03_matched_equal --snn 05c_snn_adlif_nobias --data data/a_seed{seed}.npz data/b_seed{seed}.npz
     python scripts/evaluate.py latency --lstm 03_matched_equal --snn 05c_snn_adlif_nobias
     python scripts/evaluate.py index
     python scripts/evaluate.py all --lstm 03_matched_equal --snn 05c_snn_adlif_nobias   # compare, energy, robustness, index
@@ -42,7 +42,7 @@ def main() -> None:
     r.add_argument("--dead", type=int, nargs="+", default=[0, 1, 2, 5, 10], help="numbers of dead pins")
     r.add_argument("--draws", type=int, default=10, help="random choices of the dead pins")
     sub.add_parser("cross-sim", parents=[pair], help="score on another simulation of the test grasps").add_argument(
-        "--data", required=True, help="dataset to test on (.npz); {seed} is replaced by the seed")
+        "--data", required=True, nargs="+", help="datasets to test on (.npz); {seed} is replaced by the seed")
     sub.add_parser("latency", parents=[pair], help="decision time with a stopping rule, and compute time per step")
     sub.add_parser("index", parents=[common], help="one row per result file")
     sub.add_parser("all", parents=[pair], help="compare, energy, robustness and index for an LSTM and an SNN")
