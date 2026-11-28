@@ -74,10 +74,12 @@ flex:
                               #   closing.sim_rate_hz. Must be a multiple of the sensor rate. Checked
                               #   against 1000 Hz: pin forces agree within a few percent
   poisson: 0.35               # PLACEHOLDER: Poisson's ratio of the flesh
-  stiffness_ratio: 1.45       # MEASURED in simulation: stiffness seen by a flat 4 mm tip pressed squarely
-                              #   into the fruit, divided by the half-space value 2 E a / (1 - nu^2). It is
-                              #   1.3 for dents below 0.5 mm and 1.6 over 0.3 to 2 mm; this is the middle.
-                              #   Used to turn a wanted k_f into Young's modulus
+  stiffness_ratio: 0.74       # MEASURED in simulation: stiffness per pin in a grasp, divided by the half-space
+                              #   value 2 E a / (1 - nu^2); turns a wanted k_f into Young's modulus. A flat
+                              #   4 mm tip pressed alone gives 1.45 (1.3 to 1.6 with dent depth), but pins 7.5 mm
+                              #   apart share the flesh's deformation: with 1.45 the physics baseline read the
+                              #   deformable fruit at 0.51 of what it reads on the rigid one (90 grasps, seed 5,
+                              #   not an evaluation seed), so 1.45 x 0.51
   mass_ratio: 0.05            # SIM CHOICE: vertex mass = this * (h^2 + h * tau) * vertex stiffness, h = time
                               #   step. Numerical, not the mass of the flesh (see regularise_mass)
   core_fraction: 0.35         # SIM CHOICE: size of the fixed core relative to the fruit. The per-pin
