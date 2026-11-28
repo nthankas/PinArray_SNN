@@ -503,6 +503,63 @@ Test accuracy %, seed 0, at 5 / 20 / 80% travel / whole grasp, original -> noise
   -22.7, as without noise training; the LSTM's whole-grasp collapse (-41.6) remains.
 - One seed. Worth a config option and three seeds if the robustness result is to be presented.
 
+## Other changes the models were not trained on (2026-11-28)
+
+mujoco_rigid_43kpa models, seeds 0 to 2, nothing refitted (`evaluate.py cross-sim`; test sets
+`data/mujoco/test_<change>_seed{seed}.npz`, the same test grasps with one setting changed).
+Test accuracy % at 40% travel / whole grasp:
+
+| Test set | Baseline | LSTM | SNN |
+|---|---|---|---|
+| as trained | 84.1 / 94.5 | 88.5 / 93.1 | 85.0 / 90.9 |
+| closing speed 0.5 mm/s (trained 1) | 82.1 / 93.0 | 58.1 / 64.7 | 47.5 / 45.8 |
+| closing speed 2 mm/s | 82.4 / 92.3 | 48.2 / 62.1 | 41.0 / 52.7 |
+| sensor at 20 Hz (trained 40) | 82.8 / 91.5 | 57.5 / 69.0 | 37.6 / 50.5 |
+| drift 0.16 N/s (trained 0.03) | 84.1 / 94.4 | 35.3 / 35.3 | 52.1 / 57.7 |
+| pin spring 0.4 N/mm (trained 0.5) | 75.5 / 84.4 | 84.6 / 86.7 | 75.6 / 84.7 |
+| pin spring 0.6 N/mm | 85.7 / 93.6 | 87.4 / 91.0 | 86.1 / 90.4 |
+
+- Both learned models depend on the timing they were trained with: a different closing speed or
+  sample rate costs them 25 to 50 points. The baseline works on force against travel and loses
+  at most 7.
+- Drift: 0.16 N/s is what the real sensor log showed in its first 3 s (`sensor.drift_sigma_N_per_s`
+  is a placeholder 0.03). The LSTM falls to chance: it zeroes each pin on its first second only.
+  The baseline fits and removes each pin's drift before contact and loses nothing.
+- A softer pin spring costs all three 4 to 10 points; a stiffer one about nothing.
+- Fixes in the code since (`models.detrend_samples`, `train_drift_factor`, `train_noise_factor`,
+  `closing.slow_speed_range_mm_s`); trained as mujoco_robust.
+
+LSTM on the SNN's spike input (`--model lstm_spikes`, same experiment folder, 3 seeds, 8 min per
+seed): is the SNN's brake robustness from its input code or from its neurons? Accuracy % at
+5 / 20 / 40 / 60 / 80% travel / whole grasp:
+
+| | 43 kPa (as trained) | 17 kPa |
+|---|---|---|
+| LSTM, readings | 79.7 / 85.9 / 88.5 / 90.4 / 91.3 / 93.1 | 72.4 / 74.2 / 72.9 / 70.6 / 68.4 / 52.4 |
+| LSTM, spikes | 77.0 / 83.9 / 87.5 / 88.0 / 88.5 / 90.4 | 71.0 / 75.0 / 74.3 / 76.7 / 77.0 / 62.5 |
+| SNN | 73.3 / 81.0 / 85.0 / 86.5 / 87.6 / 90.9 | 67.6 / 73.0 / 74.6 / 81.3 / 82.1 / 81.8 |
+
+- Both matter. The spike input halves the LSTM's loss at 17 kPa; the SNN loses less still from
+  60% travel on and in the hold (whole grasp at 24 kPa: LSTM on spikes -6.2, SNN -0.4).
+- The LSTM on spikes is more accurate than the SNN on the training conditions (by 1 to 4 points
+  up to 80% travel, level for the whole grasp), so the SNN's accuracy gap is not only its input
+  code.
+- It is as fragile as the others to closing speed, sample rate and drift (35 to 50% on those
+  test sets).
+
+Weights rounded to fewer bits after training (scratch analysis, one scale per row, nothing
+retrained), test accuracy % at 20 / 80% travel / whole grasp, 3 seeds:
+
+| Bits | LSTM | SNN |
+|---|---|---|
+| 32 | 85.9 / 91.3 / 93.1 | 81.0 / 87.6 / 90.9 |
+| 8 | 85.6 / 91.5 / 93.0 | 79.6 / 87.6 / 91.3 |
+| 6 | 85.3 / 91.3 / 92.9 | 54.2 / 57.9 / 69.6 |
+| 4 | 81.6 / 85.6 / 81.6 | 35.3 / 35.9 / 43.7 |
+
+The SNN keeps its accuracy with 8-bit weights (the precision of e.g. Loihi 2 synapses) but not
+below; the LSTM tolerates 6 bits.
+
 ## Code changes that affect comparisons
 
 - 2026-11-18, after 02: the SNN forward pass was rewritten without `snntorch.Leaky`. It
@@ -513,3 +570,11 @@ Test accuracy %, seed 0, at 5 / 20 / 80% travel / whole grasp, original -> noise
   (`neuron: lif`, `bias: true`, `init_rate: null`) to 05c's (`adlif`, `false`, `0.05`), so
   the default config now reproduces 05c and seeds can be added to it without `--config`.
   No code in `sim/`, `baselines/`, `encoding/` or `models/` changed.
+- 2026-11-28: the SNN forward pass runs the layers one after another over all steps instead of
+  all layers step by step (training 1.3x faster). The stored results of mujoco_rigid_43kpa
+  reproduce to 2.4e-7.
+- 2026-11-28: `mujoco.flex.stiffness_ratio` 1.45 -> 0.74 (calibrated for pins pressing
+  together). Deformable test sets made before (`test_deformable_*`) and after
+  (`test_deformcal_*`) are different fruits' stiffness scales; the rigid fruit is unchanged.
+- 2026-11-28: new optional settings (`models.train_noise_factor`, `train_drift_factor`,
+  `detrend_samples`, `closing.slow_speed_range_mm_s`). Unset, nothing changes.
