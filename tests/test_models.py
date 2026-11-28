@@ -9,6 +9,7 @@ torch = pytest.importorskip("torch")
 
 from analysis.compare import force_for_accuracy  # noqa: E402
 from analysis.energy import totals  # noqa: E402
+from analysis.latency import decide  # noqa: E402
 from analysis.report import table  # noqa: E402
 from analysis.robustness import dead_pin_readings  # noqa: E402
 from models.data import cut_table, lstm_inputs, permute_pins, pin_symmetries, pin_view, snn_inputs  # noqa: E402
@@ -155,3 +156,11 @@ def test_evaluation_helpers(cfg, data):
     assert force_for_accuracy(force, acc, 60.0) == 1.0 and force_for_accuracy(force, acc, 85.0) == pytest.approx(2.5)
     assert np.isnan(force_for_accuracy(force, acc, 95.0))
     assert table(["a", "bb"], [["xyz", 1]]).splitlines() == ["a    bb", "xyz   1"]
+
+
+def test_stopping_rule():
+    """A method decides where its class has held for K steps in a row, else at its last valid step."""
+    classes = np.array([[0, 1, 1, 1, 2], [2, 2, 0, 0, 0], [1, 0, 1, 1, 1]])
+    valid = np.array([[True] * 5, [True] * 5, [True, True, True, True, False]])
+    assert decide(classes, valid, 2).tolist() == [2, 1, 3]
+    assert decide(classes, valid, 3).tolist() == [3, 4, 3]       # row 3 would settle at step 4, past its end

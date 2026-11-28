@@ -5,6 +5,7 @@
     python scripts/evaluate.py energy 03_matched_equal/lstm 05c_snn_adlif_nobias/snn
     python scripts/evaluate.py robustness --lstm 03_matched_equal --snn 05c_snn_adlif_nobias
     python scripts/evaluate.py cross-sim --lstm 03_matched_equal --snn 05c_snn_adlif_nobias --data data/test_seed{seed}.npz
+    python scripts/evaluate.py latency --lstm 03_matched_equal --snn 05c_snn_adlif_nobias
     python scripts/evaluate.py index
     python scripts/evaluate.py all --lstm 03_matched_equal --snn 05c_snn_adlif_nobias   # compare, energy, robustness, index
 """
@@ -42,11 +43,12 @@ def main() -> None:
     r.add_argument("--draws", type=int, default=10, help="random choices of the dead pins")
     sub.add_parser("cross-sim", parents=[pair], help="score on another simulation of the test grasps").add_argument(
         "--data", required=True, help="dataset to test on (.npz); {seed} is replaced by the seed")
+    sub.add_parser("latency", parents=[pair], help="decision time with a stopping rule, and compute time per step")
     sub.add_parser("index", parents=[common], help="one row per result file")
     sub.add_parser("all", parents=[pair], help="compare, energy, robustness and index for an LSTM and an SNN")
     a = ap.parse_args()
 
-    from analysis import compare, cross_sim, energy, index, robustness
+    from analysis import compare, cross_sim, energy, index, latency, robustness
     runs = [f"{a.lstm}/lstm", f"{a.snn}/snn"] if a.command == "all" else getattr(a, "runs", None)
     if a.command in ("compare", "all"):
         compare.compare(runs, a.experiments, getattr(a, "targets", (80.0, 85.0, 90.0)), a.seeds)
@@ -57,6 +59,8 @@ def main() -> None:
         robustness.robustness(a.snn, a.lstm, a.experiments, a.device, a.seeds, **kw)
     if a.command == "cross-sim":
         cross_sim.cross_sim(a.snn, a.lstm, a.data, a.experiments, a.device, a.seeds)
+    if a.command == "latency":
+        latency.latency(a.snn, a.lstm, a.experiments, a.device, a.seeds)
     if a.command in ("index", "all"):
         index.index(a.experiments)
 
