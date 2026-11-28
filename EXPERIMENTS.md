@@ -12,7 +12,7 @@ from the pin forces, decides earlier, uses less energy and responds faster.
 | Deciding earlier allows a gentler grasp | LSTM reaches 88 to 90% with 25 to 33% less peak force than the baseline (01); on MuJoCo 85% with 1.05 N against 1.55 N. The SNN needs about the baseline's force | Supported (LSTM), not for the SNN |
 | The SNN matches the LSTM on accuracy | 2.2 to 6.8 points behind on MuJoCo data (3 seeds), 3 to 5 behind on analytic data (05c, 1 seed) | Not supported |
 | The SNN matches the physics baseline | MuJoCo, 3 seeds: level at 20 to 80% travel, 3.4 to 3.7 points behind at 5 to 10% and for the whole grasp; behind on analytic data | Partly |
-| The SNN holds up when the brake is softer | Trained at 43 kPa, tested at 17 kPa: SNN loses 5 to 10 points, baseline and LSTM 7 to 23 at 5 to 80% travel, and the SNN is the most accurate from 40% on (3 seeds) | Supported (one simulator) |
+| The SNN holds up when the brake is softer | Trained at 43 kPa, tested at 17 kPa: SNN loses 5 to 10 points, baseline and LSTM 7 to 23 at 5 to 80% travel, and the SNN is the most accurate from 40% on (3 seeds). Stiffer brakes change nothing; at 11 kPa all are at chance | Supported for 17 to 31 kPa (one simulator) |
 | The SNN uses less energy | About 15x less than the LSTM per step on event-driven hardware (standard 45 nm figures, MuJoCo models); no saving on a CPU or GPU (dense count) | Supported, with caveats |
 | The SNN decides and responds faster | The K-steps stopping rule is uninformative and GPU timings are not a fair streaming comparison (mujoco_rigid_43kpa) | Not supported |
 | Robust to sensor faults | All three lose at most about 5 points with 10 of 50 pins dead; with 2x noise the SNN falls to 51 to 65%, the LSTM to 63 to 83% (MuJoCo, 3 seeds). Trained with noisier data, the SNN keeps 60 to 85% at 2x, for 3 to 5 points on clean data (1 seed, noiseaug) | Weak for the SNN; fixable by noise training (1 seed) |
@@ -426,6 +426,11 @@ accuracy for the whole grasp from the 43 kPa test set (range over 5 to 80% trave
   loses least. At 17 kPa it is the most accurate method from 40% travel on (81 to 82% at 60 to 100%, against 68
   to 76% for the baseline and 52 to 71% for the LSTM). A likely reason, not tested: the LSTM
   reads force levels, while the SNN's input spikes encode changes in force.
+- Wider sweep, same models (2026-11-28): at 37, 51 and 57 kPa nothing changes (largest change
+  -2.1 points, the LSTM's whole grasp at 37 kPa): at 43 kPa the pins already hold through the
+  squeeze, so a stiffer brake gives the same grasps. At 11 kPa (F_move 0.12 N) the pins slide
+  almost at once and all three are at chance (33 to 40%). The SNN's advantage is confined to
+  17 to 31 kPa, where the pins hold for part of the squeeze and then slip.
 
 Sensor faults, 3 seeds (`evaluate.py robustness`, nothing refitted), test accuracy %:
 - Dead pins (offset, drift and noise, no force): 10 of the 50 dead costs each method at most
