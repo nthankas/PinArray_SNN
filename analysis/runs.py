@@ -11,10 +11,19 @@ def run_dataset(run: dict) -> dict:
     return make_dataset(run["config"], run.get("simulator", "analytic"))[0]
 
 
+MODELS = ("lstm", "snn", "lstm_spikes")
+
+
+def split_spec(spec: str) -> tuple[str, str]:
+    """"<experiment>[/<model>]" -> (experiment, model or ""); the experiment may be a subfolder path."""
+    name, _, last = spec.rstrip("/").rpartition("/")
+    return (name, last) if last in MODELS else (spec.rstrip("/"), "")
+
+
 def load_runs(experiments, spec: str, seeds=None, weights: bool = False) -> list[dict]:
     """Result files of "<experiment>" (every model) or "<experiment>/<model>", sorted by model and seed,
     each with "weights", the path of its .pt file; weights=True keeps only runs that have one."""
-    name, _, model = spec.partition("/")
+    name, model = split_spec(spec)
     runs = []
     for path in sorted((Path(experiments) / name).glob(f"{model or '*'}_seed*.json")):
         run = json.loads(path.read_text(encoding="utf-8"))

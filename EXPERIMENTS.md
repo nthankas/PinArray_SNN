@@ -24,6 +24,8 @@ analytic simulator), the real sensor's calibration, rubber tip caps, a moving fr
 One entry per experiment, newest last. An experiment is one set of settings run over
 several seeds with `scripts/train.py --name <name>`. Its files are in
 `outputs/experiments/<name>/` (not in git; the numbers that matter are copied here).
+Experiments 01 to 06 (analytic simulator) are in `outputs/experiments/development/`; pass them to
+`scripts/evaluate.py` as `development/<name>`.
 `python scripts/evaluate.py index` prints one line per result file and writes the
 same, with all settings and per-fraction results, to `outputs/report/index.csv`.
 

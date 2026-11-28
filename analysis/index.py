@@ -16,12 +16,13 @@ def text(value) -> str:
     return "" if value is None else " ".join(f"{v:g}" for v in value) if isinstance(value, (list, tuple)) else str(value)
 
 
-def describe(path: Path) -> dict:
+def describe(path: Path, root: Path) -> dict:
     run = json.loads(path.read_text(encoding="utf-8"))
+    name = path.parent.relative_to(root).as_posix()       # e.g. development/03_matched_equal
     model, cfg, code = run.get("model", path.stem.split("_seed")[0]), run.get("config", {}), run.get("code") or {}
     family = "snn" if model == "snn" else "lstm"          # lstm_spikes uses the LSTM's settings
     hp = {**OLD_DEFAULTS[family], **cfg.get("models", {}).get(family, {})}
-    row = {"experiment": path.parent.name, "model": model, "seed": run.get("seed"), "date": str(run.get("started", ""))[:10],
+    row = {"experiment": name, "model": model, "seed": run.get("seed"), "date": str(run.get("started", ""))[:10],
            **{k: run.get(k) for k in ("minutes", "parameters", "best_epoch")},
            "best_val": None if run.get("best_val") is None else round(run["best_val"], 4),
            "commit": code.get("commit"), "uncommitted_changes": code.get("uncommitted_changes"),
@@ -34,11 +35,13 @@ def describe(path: Path) -> dict:
                              ("base_acc", "baseline", "accuracy")):
         for r in run.get("results", {}).get(who, []):
             row[f"{prefix}_{round(100 * r['fraction']):02d}"] = round(100 * r["test"][key], 1)
-    return row | {"file": f"{path.parent.name}/{path.name}"}
+    return row | {"file": f"{name}/{path.name}"}
 
 
 def index(experiments) -> None:
-    rows = [describe(p) for p in sorted(Path(experiments).glob("[!_]*/*_seed*.json"))]
+    root = Path(experiments)
+    paths = [p for p in sorted(root.rglob("*_seed*.json")) if not any(part.startswith("_") for part in p.relative_to(root).parts)]
+    rows = [describe(p, root) for p in paths]
     if not rows:
         raise SystemExit(f"no result files in {experiments}")
     fixed = [k for k in rows[0] if not k.startswith(tuple(p + "_" for p in PREFIXES))]

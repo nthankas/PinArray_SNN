@@ -5,11 +5,13 @@ Dampfhoffer et al. (2023) show that it flatters SNNs, which is why the dense cou
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import torch
 
 from analysis.report import COLORS, save, table
-from analysis.runs import load_runs, run_dataset
+from analysis.runs import load_runs, run_dataset, split_spec
 from models.data import pin_view, snn_inputs
 from models.nets import load_model
 from models.operations import lstm_operations, snn_operations_dense, snn_operations_events
@@ -135,14 +137,14 @@ def average(items: list):
 def energy(specs, experiments, device: str, seeds=None) -> None:
     results, rows = [], []
     for spec in specs:
-        runs, (name, kind) = load_runs(experiments, spec, seeds, weights=True), spec.split("/")
+        runs, (name, kind) = load_runs(experiments, spec, seeds, weights=True), split_spec(spec)
         per_seed, used = [analyse(r, kind, device) for r in runs], [r["seed"] for r in runs]
         r = {"experiment": name, "model": kind, "seeds": used, "note": "single seed, no spread known" if len(used) == 1
              else "mean over seeds", "energy_pJ_per_operation": ENERGY_PJ, "energy_note": ENERGY_NOTE, **average(per_seed)}
         if len(used) > 1:
             key = "event_driven" if kind == "snn" else "dense"
             r["std_over_seeds"] = {k: float(np.std([s[key]["total"][k] for s in per_seed], ddof=1)) for k in ("operations", "energy_nJ")}
-        save(f"energy_{name}_{kind}.json", r, [spec])
+        save(f"energy_{Path(name).name}_{kind}.json", r, [spec])
         results.append(r)
         rows += [[f"{spec} {title}", *(f"{s['total'][k]:,.0f}" for k in (*OP_TYPES, "operations")), f"{s['total']['energy_nJ']:.1f}"]
                  for title, s in [("dense", r["dense"])] + ([] if kind == "lstm" else [

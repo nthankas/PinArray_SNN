@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 
 from analysis.report import COLORS, save, table
-from analysis.runs import load_runs
+from analysis.runs import load_runs, split_spec
 from sim.plotstyle import INK, MUTED, apply_style, plt
 
 
@@ -39,8 +39,8 @@ def compare(specs, experiments, targets=(80.0, 85.0, 90.0), seeds=None) -> None:
     groups = []
     for spec in specs:
         runs = load_runs(experiments, spec, seeds)
-        groups += [(f"{spec.split('/')[0]}/{m}", [r for r in runs if r["model"] == m]) for m in dict.fromkeys(r["model"] for r in runs)]
-    series = [curve(f"physics baseline ({groups[0][0].split('/')[0]})", groups[0][1], "baseline")]
+        groups += [(f"{split_spec(spec)[0]}/{m}", [r for r in runs if r["model"] == m]) for m in dict.fromkeys(r["model"] for r in runs)]
+    series = [curve(f"physics baseline ({split_spec(groups[0][0])[0]})", groups[0][1], "baseline")]
     series += [curve(label, files, "model") for label, files in groups]
     names, travel, labels = [label for label, _ in groups], series[0]["travel"], [s["run"] for s in series]
     needed = [[force_for_accuracy(s["force"], s["accuracy"], t) for s in series] for t in targets]
