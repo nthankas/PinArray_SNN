@@ -27,6 +27,11 @@ STYLE = {"baseline": (MUTED, "o", "physics baseline"), "lstm": ("#2a78d6", "s", 
 METRICS = (("accuracy", "Ripeness accuracy [%]"), ("error", "Median firmness error [%]"))
 
 
+def used(fraction: float) -> str:
+    """Plot title for a travel fraction; 1.0 is the whole grasp, the squeeze and the hold."""
+    return "whole grasp (squeeze + 1 s hold)" if fraction >= 1.0 else f"{100 * fraction:.0f}% of the squeeze used"
+
+
 def dead_pin_readings(X: np.ndarray, sensor_only: np.ndarray, dead: np.ndarray) -> np.ndarray:
     """Copy of the readings X [n, T, P + 1] in which the pins dead [n, P] read only offset, drift and noise."""
     out = X.copy()
@@ -150,7 +155,7 @@ def report(title: str, rows: dict, fractions, clean: str, xs, xlabel: str, name:
             acc = [row[method]["accuracy"] for row in rows.values()]
             ax.errorbar(xs, [100 * a["mean"][j] for a in acc], [100 * a["sd_draws"][j] if a["sd_draws"] else 0 for a in acc],
                         color=colour, marker=marker, ms=7, mec="white", mew=1.5, capsize=3, label=label)
-        ax.set(xticks=xs, xlabel=xlabel, title=f"{100 * fractions[j]:.0f}% of the squeeze used")
+        ax.set(xticks=xs, xlabel=xlabel, title=used(fractions[j]))
     axes[0].set_ylabel("ripeness accuracy, test split [%]")
     axes[0].legend(loc="lower left")
     fig.suptitle(f"Accuracy, {title}; nothing refitted", fontsize=12, fontweight="bold")

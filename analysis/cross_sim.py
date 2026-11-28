@@ -13,7 +13,7 @@ import numpy as np
 import yaml
 
 from analysis.report import save, table
-from analysis.robustness import METHODS, METRICS, STYLE, Evaluator
+from analysis.robustness import METHODS, METRICS, STYLE, Evaluator, used
 from analysis.runs import load_pair
 from baselines.physics import travel_cut_indices
 from sim.config import resolve
@@ -94,7 +94,7 @@ def cross_sim(snn: str, lstm: str, data: list[str], experiments, device: str, se
         for method, (colour, marker, name) in STYLE.items():
             ax.plot(xs, [acc[method][j] for acc in accuracy.values()], color=colour, marker=marker, ms=7, mec="white",
                     mew=1.5, label=name)
-        ax.set(xticks=xs, xlabel="test set", title=f"{100 * fractions[j]:.0f}% of the squeeze used")
+        ax.set(xticks=xs, xlabel="test set", title=used(fractions[j]))
         ax.set_xticklabels(list(accuracy), rotation=20, ha="right")
     axes[0].set_ylabel("ripeness accuracy, test grasps [%]")
     axes[0].legend(loc="lower left")

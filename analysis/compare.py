@@ -68,7 +68,8 @@ def compare(specs, experiments, targets=(80.0, 85.0, 90.0), seeds=None) -> None:
     axes[1].set(ylim=(0, None), ylabel="median firmness error, test [%]", title="Firmness error vs travel used")
     axes[2].set(xlabel="mean peak force on the fruit [N]", ylabel="ripeness accuracy, test [%]", title="Accuracy vs the force it took")
     for ax in axes[:2]:
-        ax.set(xticks=travel, xlabel="travel used after both-finger contact [%]")
+        ax.set(xticks=travel, xticklabels=[f"{t:.0f}" for t in travel[:-1]] + ["100\n+ hold"],
+               xlabel="travel used after both-finger contact [%]")
         ax.tick_params(axis="x", labelsize=8)
     fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=3, bbox_to_anchor=(0.5, -0.12), fontsize=9)
     fig.tight_layout()
