@@ -109,51 +109,54 @@ class PinSNN(nn.Module):
         x = pin_view(x.float(), self.n_pins)                       # [B, T, P, 4]
         b, t, p, _ = x.shape
         x = x.reshape(b, t, p * 4).transpose(0, 1).reshape(t, b * p, 4)
-        # unbind, not in1[step]: indexing inside the loop makes the backward pass build a
-        # full-size array of zeros at every step
-        in1 = self.fc1(x).unbind(0)
         betas = [beta.clamp(0, 1) for beta in (self.beta1, self.beta2, self.beta3)]
-        beta_out = torch.sigmoid(self.beta_out)
-        m1 = s1 = w1 = m2 = s2 = w2 = x.new_zeros(b * p, self.hidden)   # potentials, last spikes, adaptation
-        m3 = s3 = w3 = x.new_zeros(b, self.hidden)
-        m_out = x.new_zeros(b)
         if self.adaptive:
             rho = self.adapt_rho.clamp(0, 1)
             gain_m, gain_s = (1 - rho) * self.adapt_a.clamp(0, 1), (1 - rho) * self.adapt_b.clamp(0, 2)
-            # w is subtracted scaled by the leak (1 - beta): a steady input I then settles at
-            # I / ((1 - beta)(1 + a)) instead of I / (1 - beta), at most halved, as in the paper
-            leaks = [1 - beta for beta in betas]
 
-        def neuron(layer: int, current, m, s, w):
-            m = betas[layer] * m + current - s.detach()
-            if not self.adaptive:
-                return m, self.spike(m), w
-            m = m - leaks[layer] * w
-            s = self.spike(m)
-            return m, s, rho[layer] * w + gain_m[layer] * m + gain_s[layer] * s
+        def layer(i: int, currents: torch.Tensor, rec: nn.Module | None = None, potentials: bool = False):
+            """Spikes [T, rows, hidden] of spiking layer i driven by currents [T, rows, hidden] (and its
+            potentials, if asked for; else None).
+            The layers run one after another over all steps, so the input from the layer below is one matrix
+            product; only the recurrent input is computed step by step. unbind, not currents[step]: indexing in
+            the loop makes the backward pass build a full-size array of zeros at every step."""
+            m = s = w = currents.new_zeros(currents.shape[1:])         # potential, last spike, adaptation
+            ms, ss = [], []
+            for current in currents.unbind(0):
+                if rec is not None:
+                    current = current + rec(s)
+                m = betas[i] * m + current - s.detach()
+                if self.adaptive:
+                    # w is subtracted scaled by the leak (1 - beta): a steady input I then settles at
+                    # I / ((1 - beta)(1 + a)) instead of I / (1 - beta), at most halved, as in the paper
+                    m = m - (1 - betas[i]) * w
+                s_new = self.spike(m)
+                if self.adaptive:
+                    w = rho[i] * w + gain_m[i] * m + gain_s[i] * s_new
+                s = s_new
+                ss.append(s)
+                if potentials:
+                    ms.append(m)
+            return torch.stack(ms) if potentials else None, torch.stack(ss)
 
-        outputs, recorded = [], []
-        count = not self.training                                  # count spikes when evaluating
-        n1 = n2 = n3 = 0.0
-        for step in range(t):
-            m1, s1, w1 = neuron(0, in1[step], m1, s1, w1)
-            m2, s2, w2 = neuron(1, self.fc2(s1) + self.rec2(s2), m2, s2, w2)
-            s2_pins = s2.view(b, p, -1)
-            if self.score is None:
-                pooled = s2_pins.mean(dim=1)
-            else:
-                pooled = (torch.softmax(self.score(m2).view(b, p, 1), dim=1) * s2_pins).sum(dim=1)
-            m3, s3, w3 = neuron(2, self.fc3(pooled), m3, s3, w3)
-            m_out = beta_out * m_out + self.out(s3).squeeze(-1)
+        _, s1 = layer(0, self.fc1(x))
+        m2, s2 = layer(1, self.fc2(s1), self.rec2, potentials=self.score is not None)
+        s2_pins = s2.view(t, b, p, -1)
+        if self.score is None:
+            pooled = s2_pins.mean(dim=2)
+        else:
+            pooled = (torch.softmax(self.score(m2).view(t, b, p, 1), dim=2) * s2_pins).sum(dim=2)
+        _, s3 = layer(2, self.fc3(pooled))
+        current, beta_out = self.out(s3).squeeze(-1), torch.sigmoid(self.beta_out)
+        m_out, outputs = current.new_zeros(b), []
+        for c in current.unbind(0):
+            m_out = beta_out * m_out + c
             outputs.append(m_out)
-            if count:
-                n1, n2, n3 = n1 + s1.sum(dim=0), n2 + s2.sum(dim=0), n3 + s3.sum(dim=0)
-                if self.record:
-                    recorded.append(torch.stack([s1.view(b, -1).sum(1), s2.view(b, -1).sum(1), s3.sum(1),
-                                                 (s2_pins.sum(1) > 0).sum(1).to(s1.dtype)], dim=1))
-        if count:
+        if not self.training:                                       # count spikes when evaluating
             # spikes per step of each neuron, averaged over this batch (layers 1 and 2: and over pins)
-            self.neuron_rates = [n1 / (t * b * p), n2 / (t * b * p), n3 / (t * b)]
+            self.neuron_rates = [s1.sum(dim=(0, 1)) / (t * b * p), s2.sum(dim=(0, 1)) / (t * b * p),
+                                 s3.sum(dim=(0, 1)) / (t * b)]
             if self.record:
-                self.recorded = torch.stack(recorded, dim=1)
+                self.recorded = torch.stack([s1.view(t, b, -1).sum(2), s2.view(t, b, -1).sum(2), s3.sum(2),
+                                             (s2_pins.sum(2) > 0).sum(2).to(s1.dtype)], dim=2).transpose(0, 1)
         return torch.stack(outputs, dim=1)
