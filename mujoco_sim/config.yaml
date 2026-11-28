@@ -59,7 +59,7 @@ contact_fruit:
   mesh_rings: 64              # fruit surface mesh: rings along the axis ...
   mesh_segments: 96           #   ... and vertices per ring (10 micron facet error on a 40 mm fruit)
 
-dataset:                      # scripts/mujoco.py data. scripts/train.py --sim mujoco uses only `workers`;
+dataset:                      # scripts/simulate.py data. scripts/train.py --sim mujoco uses only `workers`;
                               #   its size is the root config's dataset.n_grasps
   n_grasps: 3000
   path: data/mujoco_contact/grasps.npz

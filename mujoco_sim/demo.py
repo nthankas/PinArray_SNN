@@ -1,4 +1,4 @@
-"""One grasp in MuJoCo to look at (scripts/mujoco.py grasp): summary, force plot, viewer, frames.
+"""One grasp in MuJoCo to look at (scripts/simulate.py grasp): summary, force plot, viewer, frames.
 
 The deformable fruit's grasp is drawn against the analytic model's grasp of the same fruit.
 """
@@ -69,7 +69,7 @@ def plot(res: dict, ref: dict | None, title: str, name: str) -> None:
 
 
 def grasp(cfg: dict, args) -> None:
-    """One grasp on the fruit given by the options of scripts/mujoco.py grasp."""
+    """One grasp on the fruit given by the options of scripts/simulate.py grasp."""
     rigid = args.fruit == "rigid"
     firmness = args.firmness if args.firmness is not None else (0.3 if rigid else 0.5)
     shape = Fruit(width=args.width, length=1.15 * args.width, taper=0.3, center=args.offset, tilt=np.deg2rad(args.tilt))

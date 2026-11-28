@@ -40,9 +40,9 @@ Run from the project root. Each command has `--help`.
 | `python scripts/evaluate.py cross-sim --lstm <exp> --snn <exp> --data <file, {seed} allowed>` | saved models scored on another simulation of the same test grasps |
 | `python scripts/evaluate.py index` | one row per result file |
 | `python scripts/evaluate.py all --lstm <exp> --snn <exp>` | compare, energy, robustness and index |
-| `python scripts/mujoco.py grasp [--fruit deformable] [--view] [--frames 3]` | one MuJoCo grasp: summary, force plot, viewer, frames |
-| `python scripts/mujoco.py data --split test --seed 0 [--brake-pressure 31] [--fruit deformable] --out <file>` | a MuJoCo dataset; with `--split test` and a training run's seed, the same fruits as its test split |
-| `python scripts/mujoco.py brake-test` | the brake test of the gripper paper (Fig. 6) in simulation |
+| `python scripts/simulate.py grasp [--fruit deformable] [--view] [--frames 3]` | one MuJoCo grasp: summary, force plot, viewer, frames |
+| `python scripts/simulate.py data --split test --seed 0 [--brake-pressure 31] [--fruit deformable] --out <file>` | a MuJoCo dataset; with `--split test` and a training run's seed, the same fruits as its test split |
+| `python scripts/simulate.py brake-test` | the brake test of the gripper paper (Fig. 6) in simulation |
 
 One analytic SNN seed takes about 2.5 hours on a laptop RTX 5050, one LSTM seed about 10
 minutes. `--sim mujoco` trains on the rigid MuJoCo fruit, generated with 8 processes and cached
@@ -59,7 +59,7 @@ outputs/experiments/<name>/   one folder per experiment: <model>_seed<k>.json (r
 outputs/report/               figures and tables of evaluate.py, e.g. accuracy_vs_travel.png,
                               force_vs_accuracy.csv, energy_per_step.png, robustness_noise.png,
                               cross_simulator.csv, index.csv; each names its experiments and commit
-outputs/demo/                 plots and frames of scripts/mujoco.py
+outputs/demo/                 plots and frames of scripts/simulate.py
 data/mujoco/                  cached MuJoCo training data
 ```
 

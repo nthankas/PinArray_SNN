@@ -2,11 +2,11 @@
 """The MuJoCo simulator: one grasp to look at, datasets, and the paper's brake test. Plots and frames
 go to outputs/demo/ (frames need OpenGL: set MUJOCO_GL=egl if the default fails).
 
-    python scripts/mujoco.py grasp --firmness 0.1 --width 38 --offset 0.5 2 -2 --tilt 5 -3 --view
-    python scripts/mujoco.py grasp --squeeze 9 --brake-pressure 24 --frames 3    # pins slide against the brake
-    python scripts/mujoco.py grasp --fruit deformable --patch 6 0.3               # soft patch under the left finger
-    python scripts/mujoco.py data --split test --seed 0 --brake-pressure 31 --out data/mujoco/test_31kPa_seed{seed}.npz
-    python scripts/mujoco.py brake-test
+    python scripts/simulate.py grasp --firmness 0.1 --width 38 --offset 0.5 2 -2 --tilt 5 -3 --view
+    python scripts/simulate.py grasp --squeeze 9 --brake-pressure 24 --frames 3    # pins slide against the brake
+    python scripts/simulate.py grasp --fruit deformable --patch 6 0.3               # soft patch under the left finger
+    python scripts/simulate.py data --split test --seed 0 --brake-pressure 31 --out data/mujoco/test_31kPa_seed{seed}.npz
+    python scripts/simulate.py brake-test
 
 `data --split test` with a training run's seed and --n (the root dataset.n_grasps) gives the same
 fruits as that run's test split: test sets for `evaluate.py cross-sim`.
@@ -17,8 +17,7 @@ import argparse
 import sys
 from pathlib import Path
 
-# Replace the script's own folder on the path: this file would otherwise shadow the mujoco package.
-sys.path[0] = str(Path(__file__).resolve().parents[1])
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from mujoco_sim.config import add_brake_arguments, apply_brake_arguments, load_config  # noqa: E402
 

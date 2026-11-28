@@ -1,7 +1,7 @@
 """Score an experiment pair's saved models on another simulation of the same test grasps.
 
 Nothing is refitted. The test data (one file per seed, "{seed}" replaced) is another simulator,
-brake pressure or the deformable fruit, made by `scripts/mujoco.py data --split test` with the
+brake pressure or the deformable fruit, made by `scripts/simulate.py data --split test` with the
 training seed and number of grasps; labels, firmness and geometry of every test grasp must match.
 """
 from __future__ import annotations

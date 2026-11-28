@@ -321,7 +321,7 @@ Question: do the methods hold up on physics that is not the analytic model's for
 was trained or refitted: baseline thresholds from the analytic train split, LSTM from 03 seed 0,
 SNN from 05c seed 0. Test data: 450 MuJoCo rigid-fruit test grasps (`mujoco_sim`, domed 4 mm
 tips, one soft contact per pin), with the same fruits, labels and sensor noise as the analytic
-test split (`data/mujoco_contact/grasps_n3000.npz`, made with `scripts/mujoco.py data`).
+test split (`data/mujoco_contact/grasps_n3000.npz`, made with `scripts/simulate.py data`).
 
 Accuracy %, analytic / MuJoCo:
 
