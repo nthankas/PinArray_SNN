@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np  # noqa: E402
 
-from mujoco_sim.config import load_config  # noqa: E402
+from mujoco_sim.config import add_brake_arguments, apply_brake_arguments, load_config  # noqa: E402
 from mujoco_sim.flex_fruit import FlexFruit, flex_run_config  # noqa: E402
 from mujoco_sim.grasp import run_grasp  # noqa: E402
 from mujoco_sim.view import FrameRecorder, LiveViewer  # noqa: E402
@@ -73,9 +73,7 @@ def main() -> None:
     ap.add_argument("--squeeze", type=float, default=None,
                     help="finger travel after both fingers touch [mm] (default closing.extra_travel_mm)")
     ap.add_argument("--hold", type=float, default=None, help="hold time after closing stops [s]")
-    ap.add_argument("--two-stage", action="store_true",
-                    help="sensing spring first, then the pin slides (mujoco_sim/config.yaml, gripper.pin_model)")
-    ap.add_argument("--slip-force", type=float, default=None, help="two-stage: force at which a pin slides [N]")
+    add_brake_arguments(ap)
     ap.add_argument("--primitive", action="store_true", help="draw boxes and cylinders instead of the CAD meshes")
     ap.add_argument("--view", action="store_true", help="play the grasp in the MuJoCo viewer")
     ap.add_argument("--speed", type=float, default=1.0, help="viewer playback speed (1 = real time)")
@@ -88,10 +86,7 @@ def main() -> None:
         cfg["closing"]["extra_travel_mm"] = args.squeeze
     if args.hold is not None:
         cfg["closing"]["hold_s"] = args.hold
-    if args.two_stage or args.slip_force is not None:
-        cfg["mujoco"]["gripper"]["pin_model"] = "two_stage"
-        if args.slip_force is not None:
-            cfg["mujoco"]["gripper"]["slip_force_N"] = args.slip_force
+    apply_brake_arguments(cfg, args)
     if args.primitive:
         cfg["mujoco"]["gripper"]["visual"] = "primitive"
     if args.tip:

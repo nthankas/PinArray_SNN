@@ -1,9 +1,29 @@
 # Experiment log
 
+## Claims and evidence (updated 2026-11-27)
+
+Thesis: an SNN matches or beats an LSTM and a physics baseline at estimating fruit firmness
+from the pin forces, decides earlier, uses less energy and responds faster.
+
+| Claim | Evidence | Status |
+|---|---|---|
+| A learned model beats the physics baseline early in the squeeze | LSTM 1 to 4 points ahead at 20 to 80% travel in 5 of 5 seeds (01); holds with a less noisy sensor (06) and on MuJoCo data | Supported (LSTM) |
+| Learned models generalise better than the physics inversion | Trained on analytic data, tested on MuJoCo: baseline loses up to 4.4 points, LSTM none (cross-simulator test) | Supported (LSTM, 1 seed) |
+| Deciding earlier allows a gentler grasp | LSTM reaches 88 to 90% with 25 to 33% less peak force than the baseline (01) | Supported (LSTM); not yet computed for the SNN |
+| The SNN matches the LSTM on accuracy | Best SNN (05c) 3 to 5 points behind at 5 to 80% travel, level at full travel | Not yet (1 seed, still improving when training stopped) |
+| The SNN matches the physics baseline | Behind on analytic data; about level on MuJoCo data with the commanded finger travel | Roughly, depends on data |
+| The SNN uses less energy | About 14x less than the LSTM per step on event-driven hardware (standard 45 nm figures); no saving on a CPU or GPU (dense count) | Supported, with caveats |
+| The SNN decides and responds faster | Not measured | Missing |
+| Robust to sensor faults | All three tolerate dead pins; with 2x noise the SNN loses up to 33 points, the LSTM up to 13 | Weak for the SNN |
+
+Not modelled in any result so far: the pneumatic brake during sensing (pins held fixed in the
+analytic simulator), the real sensor's calibration, rubber tip caps, a moving fruit.
+
+## How the log works
+
 One entry per experiment, newest last. An experiment is one set of settings run over
 several seeds with `scripts/run_seeds.py --name <name>`. Its files are in
 `outputs/experiments/<name>/` (not in git; the numbers that matter are copied here).
-Each folder has a short `README.md` with its settings, status and caveats.
 `python scripts/list_experiments.py` prints one line per result file and writes the
 same, with all settings and per-fraction results, to `outputs/experiments/index.csv`.
 
@@ -37,7 +57,7 @@ holds the trained weights (from experiment 03's LSTM runs onward).
 `scripts/compare_models.py <name>/<model> ...` plots runs from different experiments together.
 Files in `01` and `02` were converted from an older format: their `history` has the first
 and every tenth epoch only, and `best_val` is the rounded value from the log (see the
-`note` key in each file). The original files are in `outputs/archive/experiments_old_format/`.
+`note` key in each file).
 Configs stored before experiment 04 have no `pool` key, and before 05 no `neuron`, `bias`
 or `init_rate` keys: the code then had LSTM attention and SNN mean pooling fixed, and only
 plain neurons with biases.

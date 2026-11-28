@@ -45,9 +45,8 @@ closing speed with contacts this soft the tip creeps along the surface at a
 small fraction of the Coulomb force. A friction coefficient is accepted but
 changes the pin forces by well under 1 %. MuJoCo's `impratio` option makes the
 friction constraint harder (`friction_impratio`); with 0.4 and impratio 100 a
-9 mm squeeze on a firm fruit gains 1 % (two-stage pins) to 4 % (single-spring
-pins) in total force. The fruit is fixed and the pins only move along x, so
-friction has little to act on.
+9 mm squeeze on a firm fruit gains about 1 % in total force. The fruit is fixed
+and the pins only move along x, so friction has little to act on.
 
 Mount: by default the fruit is fixed in space, as in the analytic model. With
 `mount: stem` it hangs from a ball joint at its calyx end and is pushed to the

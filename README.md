@@ -29,16 +29,16 @@ Run from the project root. Steps 3 and 4 need the dataset from step 1.
 
 | Step | Command | Output |
 |---|---|---|
-| 1. Dataset + sanity plot | `python scripts/generate_data.py` | `data/grasps.npz`, `outputs/figures/sanity_forces.png` |
-| 2. Force budget | `python scripts/force_budget.py` | `outputs/figures/force_budget.png`, `force_budget_ks_sweep.png`, `outputs/numbers/force_budget.json` |
-| 3. Physics baseline | `python scripts/run_physics_baseline.py` | `outputs/figures/baseline_accuracy_vs_travel.png`, `outputs/numbers/baseline_results.json` |
-| 4. Spike encoding + rasters | `python scripts/encode_and_plot.py` | `data/spikes.npz`, `outputs/figures/spike_rasters.png` |
+| 1. Dataset + sanity plot | `python deprecated/generate_data.py` | `data/grasps.npz`, `outputs/figures/sanity_forces.png` |
+| 2. Force budget | `python deprecated/force_budget.py` | `outputs/figures/force_budget.png`, `force_budget_ks_sweep.png`, `outputs/numbers/force_budget.json` |
+| 3. Physics baseline | `python deprecated/run_physics_baseline.py` | `outputs/figures/baseline_accuracy_vs_travel.png`, `outputs/numbers/baseline_results.json` |
+| 4. Spike encoding + rasters | `python deprecated/encode_and_plot.py` | `data/spikes.npz`, `outputs/figures/spike_rasters.png` |
 | 5. Train and score a model | `python scripts/run_seeds.py --name <experiment> --model snn --seeds 0 1 2` | `outputs/experiments/<experiment>/` |
 | 6. Force needed for an accuracy | `python scripts/force_vs_accuracy.py <experiment>` | printed table, `outputs/experiments/<experiment>/force_vs_accuracy.png` |
 | 7. Compare runs | `python scripts/compare_models.py 03_matched_equal/lstm 05c_snn_adlif_nobias/snn` | `outputs/figures/model_comparison.png` |
 | 8. List all results | `python scripts/list_experiments.py` | printed table, `outputs/experiments/index.csv` |
 | Tests | `python -m pytest` | |
-| Real sensor log summary (optional) | `python scripts/analyze_sensor_log.py [log.csv]` | printed numbers, `outputs/figures/sensor_log.png` |
+| Real sensor log summary (optional) | `python deprecated/analyze_sensor_log.py [log.csv]` | printed numbers, `outputs/figures/sensor_log.png` |
 
 `generate_data.py` takes `--n`, `--seed`, `--out`; scripts that read the config take
 `--config`. 3000 grasps generate in about 30 s. The dataset is about 240 MB
@@ -52,6 +52,19 @@ refuses to add seeds to a folder whose files were made with a different config. 
 settings, edit a copy of `config.yaml`, pass it with `--config` and use a new `--name`.
 The SNN values in `config.yaml` are the best found so far (experiment 05c). One SNN seed
 takes about 2.5 hours on a laptop RTX 5050, one LSTM seed about 10 minutes.
+
+**MuJoCo.** `mujoco_sim/` simulates the gripper in MuJoCo (settings in
+`mujoco_sim/config.yaml`): two-stage pins (tip spring with a 3 mm sensing range, then the
+pin slides against the pneumatic brake, 43 kPa by default) on a rigid soft-contact fruit
+or a deformable one. Its datasets have the format above, with the commanded finger
+travel in `X[..., -1]` (the measured one is `d_measured`). `run_seeds.py --sim mujoco`
+trains on rigid-fruit MuJoCo data, made with 8 processes and cached per seed and settings
+in `data/mujoco/`; result files record the simulator, and analytic and MuJoCo runs cannot
+share an experiment folder. Other brake pressures and the deformable fruit are for test
+sets only: `scripts/mujoco_generate_data.py --split test --seed <k> [--brake-pressure 31]
+[--deformable] --out <file>` makes one (same fruits as the training data of that seed), and
+`scripts/cross_simulator.py --snn <exp> --lstm <exp> --data <file, {seed} allowed>` scores
+saved models on it without refitting.
 
 The sensor values in the config (sample rate, noise, offset, counts gain) come from one
 real single-pin CapSense log, `data/real/capsense_single_pin_2026-11-09.csv`, summarised
@@ -71,6 +84,7 @@ encoding/delta.py    ON/OFF delta spike encoding
 models/data.py       model inputs, targets, pin symmetries
 models/nets.py       the LSTM and the SNN
 models/train.py      training loop and evaluation shared by both
+mujoco_sim/          MuJoCo gripper, rigid and deformable fruit, grasp runner, datasets
 scripts/             the entry points above
 tests/               unit tests
 ```
@@ -82,6 +96,7 @@ tests/               unit tests
 ```
 data/grasps.npz                 the dataset (step 1)
 data/spikes.npz                 its spike encoding (step 4)
+data/mujoco/                    cached MuJoCo training data of run_seeds.py --sim mujoco
 data/real/                      real sensor logs
 outputs/figures/                plots from steps 1 to 4 and 7, and the sensor log plot
 outputs/numbers/                the numbers behind those plots, as JSON

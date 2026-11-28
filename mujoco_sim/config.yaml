@@ -15,23 +15,24 @@ integrator: implicitfast      # SIM CHOICE: euler, implicit or implicitfast
 gripper:
   visual: mesh                # "mesh" = draw the CAD parts in mujoco_sim/assets, "primitive" = boxes and
                               #   cylinders. Drawing only: collisions always use the primitive pin tips.
-  pin_model: spring           # "spring" = one slide per pin with the spring k_s over the whole stroke
-                              #   (gripper.stroke_mm), as in the analytic model.
-                              #   "two_stage" = a short sensing spring in series with a pin that slides
-                              #   against friction: the spring compresses first, then the whole pin is
-                              #   pushed back into the finger and stays there (see gripper.py)
-  sense_range_mm: 3.0         # PLACEHOLDER (two_stage): compression at which the sensing spring goes solid.
-                              #   A COMSOL study of the sensor spring covered roughly 2 to 3 mm
-  slip_force_N: null          # (two_stage) force at which the pin slides. null = k_s * sense_range_mm, i.e.
-                              #   the pin is pushed in once the spring is fully compressed. A lower value
-                              #   makes the pin slide before the spring is fully compressed
-  pin_travel_mm: 19.4         # (two_stage) how far the pin can be pushed in: hard-stop travel in the CAD
-  brake_pressure_kPa: null    # (two_stage) air pressure of the pneumatic brake. null = no brake model: the
-                              #   pin slides at slip_force_N. A number = the slip force comes from the
-                              #   table below (an explicit slip_force_N still replaces the table's F_move).
+  # Pins: a short tip spring (k_s of the root config, which carries the sensor) in series with a pin
+  #   that slides in the finger against the pneumatic brake: the spring compresses first, then the
+  #   whole pin is pushed back into the finger and stays there (see gripper.py). The root config's
+  #   gripper.stroke_mm is not used by MuJoCo.
+  sense_range_mm: 3.0         # PLACEHOLDER: compression at which the tip spring goes solid. A COMSOL study
+                              #   of the sensor spring covered roughly 2 to 3 mm
+  slip_force_N: null          # force at which the pin slides. null = from the brake table below (or, with
+                              #   brake_pressure_kPa null, k_s * sense_range_mm). A number replaces the
+                              #   table's F_move
+  pin_travel_mm: 19.4         # how far the pin can be pushed in: hard-stop travel in the CAD
+  brake_pressure_kPa: 43.0    # air pressure of the pneumatic brake. 43 kPa gives F_move = 1.49 N, about
+                              #   k_s * sense_range_mm (1.5 N): the pins hold during the measuring squeeze
+                              #   and the tip spring reaches the end of its range about when a pin would
+                              #   slip. Other pressures are for test sets only, not for training.
                               #   A list [[squeeze_mm, kPa], ...] changes the pressure during closing,
-                              #   e.g. [[0, 31], [2, 0]] = 31 kPa until 2 mm after both fingers touch, then 0
-  brake_lock_kPa: null        # (two_stage, with brake_pressure_kPa) pressure once closing has stopped
+                              #   e.g. [[0, 31], [2, 0]] = 31 kPa until 2 mm after both fingers touch, then 0.
+                              #   null = no brake model: the pin slides at a constant slip_force_N
+  brake_lock_kPa: null        # pressure once closing has stopped (null = unchanged)
   brake:
     relaxation: true          # once the fingers stop closing, the force a pin can hold decays from F_move
                               #   to F_stop
@@ -80,13 +81,15 @@ contact_fruit:
   stem_stiffness_Nmm_rad: 5.0 # PLACEHOLDER: bending stiffness of the stem joint
   stem_damping_ratio: 1.0     # SIM CHOICE
 
-dataset:
+dataset:                      # scripts/mujoco_generate_data.py. scripts/run_seeds.py --sim mujoco uses only
+                              #   `workers`; its size is the root config's dataset.n_grasps
   n_grasps: 3000
   path: data/mujoco_contact/grasps.npz
   workers: 8                  # parallel processes
 
 # -----------------------------------------------------------------------------
-# Deformable fruit (flex_fruit.py): a tetrahedral finite-element solid
+# Deformable fruit (flex_fruit.py): a tetrahedral finite-element solid. For test sets only; training
+# uses the rigid fruit, and run_seeds.py does not record or compare these settings.
 # -----------------------------------------------------------------------------
 flex:
   sim_rate_hz: 200.0          # SIM CHOICE: physics rate for grasps on the flex fruit, replacing
@@ -101,7 +104,8 @@ flex:
                               #   Used to turn a wanted k_f into Young's modulus
   mass_ratio: 0.05            # SIM CHOICE: vertex mass = this * (h^2 + h * tau) * vertex stiffness, h = time
                               #   step. Numerical, not the mass of the flesh (see regularise_mass)
-  solver: CG                  # CG or Newton (same forces, Newton is about four times slower)
+  solver: CG                  # CG or Newton (same forces, Newton is about four times slower). Grasps always
+                              #   run with Newton, which the pins' brake friction needs (see gripper.py)
   tolerance: 1.0e-6
   iterations: 100
   pin: core                   # what holds the fruit: "core" = a rigid core of the fruit's own shape,

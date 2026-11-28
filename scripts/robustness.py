@@ -55,8 +55,9 @@ from baselines.physics import (classify, estimate_pins, fit_thresholds, fruit_st
 from models.data import lstm_inputs, snn_inputs  # noqa: E402
 from models.train import predict  # noqa: E402
 from scripts.count_operations import build_model, load_runs  # noqa: E402
+from scripts.run_seeds import run_dataset  # noqa: E402
 from sim.config import resolve  # noqa: E402
-from sim.dataset import SPLITS, generate_dataset, generate_grasp, ripeness_class  # noqa: E402
+from sim.dataset import SPLITS, generate_grasp, ripeness_class  # noqa: E402
 from sim.geometry import pin_grid  # noqa: E402
 from sim.plotstyle import MUTED, apply_style, plt  # noqa: E402
 
@@ -92,15 +93,20 @@ def dead_pin_readings(X: np.ndarray, sensor_only: np.ndarray, lengths: np.ndarra
 
 
 class Evaluator:
-    """Scores the three methods on altered test readings of one seed's dataset."""
+    """Scores the three methods on altered test readings of one seed's dataset.
+
+    The dataset is the one both runs were trained on: analytic data is generated again from
+    the config, MuJoCo data is read from run_seeds.py's cache.
+    """
 
     def __init__(self, snn_run: dict, lstm_run: dict, device: str, batch: int):
         self.cfg, self.device, self.batch = snn_run["config"], device, batch
         cfg = self.cfg
+        self.simulator = snn_run.get("simulator", "analytic")
         same = {k: v for k, v in cfg.items() if k != "models"} == {k: v for k, v in lstm_run["config"].items() if k != "models"}
-        if not same:
+        if not same or lstm_run.get("simulator", "analytic") != self.simulator:
             raise SystemExit("the two experiments were not run on the same data and encoding settings")
-        data = generate_dataset(cfg)                                 # as run_seeds.py: the dataset follows from the seed
+        data = run_dataset(snn_run)                                  # as run_seeds.py: the dataset follows from the seed
         self.data, self.fractions = data, cfg["baseline"]["travel_fractions"]
         tr, te = data["train_idx"], data["test_idx"]
         self.test_idx = te
@@ -130,26 +136,34 @@ class Evaluator:
             error = np.nanmedian(np.abs(k / self.k_true[:, None] - 1.0), axis=0)
         return {"accuracy": (y_pred == self.y[:, None]).mean(axis=0).tolist(), "error": error.tolist()}
 
-    def baseline(self, X: np.ndarray, noise_sigma: float) -> dict:
+    def baseline(self, X: np.ndarray, noise_sigma: float, cut: np.ndarray | None = None) -> dict:
+        cut = self.cut if cut is None else cut
         k_base, y_base = [], []
         for j in range(len(self.fractions)):
-            est = estimate_pins(X, self.cut[:, j], self.k_s, noise_sigma, self.cfg["baseline"])
+            est = estimate_pins(X, cut[:, j], self.k_s, noise_sigma, self.cfg["baseline"])
             k_base.append(fruit_stiffness(est["k_f"], est["travel"]))
             y_base.append(classify(k_base[-1], self.thresholds[j], self.order))
         return self.score(np.stack(k_base, axis=1), np.stack(y_base, axis=1))
 
-    def __call__(self, X: np.ndarray) -> dict:
-        """Accuracy and median firmness error per travel fraction of each method on test readings X [n, T, P + 1]."""
+    def __call__(self, X: np.ndarray, lengths: np.ndarray | None = None, cut: np.ndarray | None = None) -> dict:
+        """Accuracy and median firmness error per travel fraction of each method on test readings X [n, T, P + 1].
+
+        The rows of X are the test grasps of the training dataset. By default they are taken to have
+        its lengths and cut indices; another simulation of the same grasps passes its own.
+        """
         cfg = self.cfg
-        test = {"X": X, "lengths": self.lengths}
-        out = {"baseline": self.baseline(X, self.noise_sigma)}
+        lengths = self.lengths if lengths is None else lengths
+        cut = self.cut if cut is None else cut
+        cuts = self.cuts if cut is self.cut else torch.as_tensor(cut, device=self.device)
+        test = {"X": X, "lengths": lengths}
+        out = {"baseline": self.baseline(X, self.noise_sigma, cut)}
         spikes = snn_inputs(test, cfg)
         for name, model, x, mean, std in (("lstm", self.lstm, lstm_inputs(test, cfg), self.lstm_mean, self.lstm_std),
                                           ("snn", self.snn, spikes, self.snn_mean, self.snn_std)):
             x = torch.as_tensor(x, device=self.device)
-            k = np.exp(predict(model, x, self.cuts, self.batch).cpu().numpy() * std + mean)
+            k = np.exp(predict(model, x, cuts, self.batch).cpu().numpy() * std + mean)
             out[name] = self.score(k, ripeness_class(cfg, k / cfg["fruit"]["k_f_reference"]))
-        valid = np.arange(X.shape[1])[None, :] < self.lengths[:, None]
+        valid = np.arange(X.shape[1])[None, :] < lengths[:, None]
         out["snn_input_spikes_per_channel_per_step"] = float(spikes[valid].mean())
         return out
 
@@ -165,6 +179,8 @@ class Evaluator:
 
 
 def run_seed(snn_run: dict, lstm_run: dict, args) -> dict:
+    if snn_run.get("simulator", "analytic") != "analytic":
+        raise SystemExit("robustness.py simulates the analytic test grasps again; it does not support MuJoCo experiments")
     ev = Evaluator(snn_run, lstm_run, args.device, args.batch)
     cfg, data, te = ev.cfg, ev.data, ev.test_idx
     X_clean = data["X"][te]

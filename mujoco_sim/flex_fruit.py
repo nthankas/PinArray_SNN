@@ -423,9 +423,9 @@ def run_flex_grasp(cfg: dict, shape: Fruit, k_f, rng_noise=None, on_step=None,
     With skip_approach the fingers start just far enough from the fruit for the
     untouched pre_contact_s of the recording instead of at the full open gap,
     which saves about 40 % of the steps. The reported travels (d, h, d_both,
-    d_stop) are shifted back, so the result reads as if the fingers had started
-    fully open. Nothing touches during the skipped part and the recording lies
-    in the slow zone either way.
+    d_stop and the measured ones) are shifted back, so the result reads as if
+    the fingers had started fully open. Nothing touches during the skipped part
+    and the recording lies in the slow zone either way.
     """
     run_cfg = flex_run_config(cfg)
     c = run_cfg["closing"]
@@ -439,7 +439,7 @@ def run_flex_grasp(cfg: dict, shape: Fruit, k_f, rng_noise=None, on_step=None,
             c["open_gap_mm"] -= 2.0 * shift
             c["slow_zone_gap_mm"] = c["open_gap_mm"]
     res = run_grasp(run_cfg, FlexFruit(cfg, shape, k_f), rng_noise, on_step)
-    for key in ("d", "h", "d_both", "d_stop"):
+    for key in ("d", "h", "d_both", "d_stop", "d_measured", "h_measured"):
         res[key] = res[key] + shift
     return res
 

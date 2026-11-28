@@ -62,7 +62,6 @@ import torch  # noqa: E402
 from models.data import pin_view, snn_inputs  # noqa: E402
 from models.nets import PinLSTM, PinSNN  # noqa: E402
 from sim.config import resolve  # noqa: E402
-from sim.dataset import generate_dataset  # noqa: E402
 from sim.plotstyle import MUTED, apply_style, plt  # noqa: E402
 
 OP_TYPES = ("mac", "mul", "add", "cmp", "other")
@@ -307,7 +306,8 @@ def grasp_profile(data: dict, idx: np.ndarray, series: dict) -> dict:
 
 def analyse_snn(run: dict, device: str, batch: int) -> dict:
     cfg = run["config"]
-    data = generate_dataset(cfg)                                    # as run_seeds.py: the dataset follows from the seed
+    from scripts.run_seeds import run_dataset
+    data = run_dataset(run)                                         # the dataset the run was trained on
     idx = data["test_idx"]
     n_pins = data["X"].shape[2] - 1
     model, _, _ = build_model("snn", run["weights"], n_pins, device)

@@ -11,24 +11,18 @@ and N_PER_MM, and the runner (grasp.py) converts back.
 Model, per finger:
   * a finger body on a slide joint along x whose coordinate is the finger
     travel d (0 = open, positive = closing), driven by a position actuator;
-  * 25 pin bodies, each on a slide joint whose coordinate is how far the pin
-    has slid back into the finger (0 = fully out). The joint carries the pin
-    spring k_s and is limited to the stroke. The sensed force is k_s times
-    this coordinate.
+  * 25 two-stage pins. Each pin is two bodies in series. A carrier slides in
+    the finger against dry friction (MuJoCo `frictionloss` = the slip force),
+    with no spring, over the pin travel (`pin_travel_mm`). The pin body, with
+    the tip and the drawn pin, sits on the carrier on the spring joint: the tip
+    spring k_s, limited to the sensing range (`sense_range_mm`). The spring
+    compresses first; once the force reaches the slip force the whole pin is
+    pushed into the finger at that force and stays where it was pushed. The
+    sensed force is k_s times the spring joint's coordinate, so it saturates at
+    min(slip force, k_s * sensing range). The spring joints are pin_joints /
+    pin_qpos / pin_dof, the carriers carrier_joints / carrier_qpos / carrier_dof;
   * each pin ends in a tip geom: a 2 mm radius sphere, which is the domed end
     of the 4 mm cap in the CAD. Tips start at x = -/+ open_gap / 2.
-
-Two-stage pins (`mujoco.gripper.pin_model: two_stage`): each pin is two bodies
-in series. A carrier slides in the finger against dry friction (MuJoCo
-`frictionloss` = the slip force), with no spring, over the pin travel. The pin
-body, with the tip and the drawn pin, sits on the carrier on the spring joint,
-which is limited to the sensing range. The spring compresses first; once the
-force reaches the slip force the whole pin is pushed into the finger at that
-force and stays where it was pushed. The sensed force is still k_s times the
-spring joint's coordinate, so it saturates at min(slip force, k_s * sensing
-range). Names and addresses of the spring stage are the same as for
-single-spring pins (pin_joints, pin_qpos, pin_dof, pin_bodies, tip_geoms); the
-carriers are in carrier_joints / carrier_qpos.
 
 MuJoCo's dry friction is a soft constraint: below the slip force the carrier
 creeps instead of standing still. Its default settings let it creep by
@@ -45,10 +39,10 @@ A friction constraint this stiff needs MuJoCo's Newton solver. The CG solver
 (which the deformable fruit asks for) runs into its iteration limit on it and
 returns a wrong friction force for single steps: the carrier jumps, the tip
 loses contact, and every sliding pin's force chatters between zero and the slip
-force. Gripper.bind therefore switches a model with two-stage pins to Newton,
-whatever the fruit chose (about twice the run time on the deformable fruit).
+force. Gripper.bind therefore switches every model to Newton, whatever the
+fruit chose (about twice the run time on the deformable fruit).
 
-Pneumatic brake (`brake_pressure_kPa`, two-stage pins only): the real gripper
+Pneumatic brake (`brake_pressure_kPa`): the real gripper
 clamps the pins with a pressurised silicone block. Huh et al. (IEEE RA-L 2026,
 Fig. 6b) measured, for one pin, the force while the pin is pushed through the
 brake, F_move(P), and the lower force left after the gripper stops, F_stop(P).
@@ -61,7 +55,8 @@ model.dof_frictionloss before every physics tick by Gripper.step_brake, which
 the runner calls; a pressure schedule and a lock pressure change the set point
 during the grasp, and the pressure follows it with a lag. Not modelled: the
 1 to 2 mm of push over which the measured force builds up, and the larger
-force at high closing speed (Fig. 6c, e).
+force at high closing speed (Fig. 6c, e). With `brake_pressure_kPa: null` there
+is no brake model: the carriers slide at a constant `slip_force_N`.
 
 Drawing: with `mujoco.gripper.visual: mesh` the finger body, guide plate,
 silicone block, fasteners and pins are drawn from the CAD meshes in assets/
@@ -71,7 +66,8 @@ body extends beyond the guide plate on one side (where it is mounted); that
 side is placed at -y here, which is a guess until the mount is known. The
 meshes are never used for collisions, and the pin rest position is the one in
 the CAD (0.5 mm short of the forward hard stop). The CAD hard stops allow
-19.4 mm of pin travel; the simulated stroke is `gripper.stroke_mm`.
+19.4 mm of pin travel. The root config's `gripper.stroke_mm` (the analytic
+model's spring stroke) is not used here.
 
 Collisions: every geom of the gripper has contype = conaffinity = 0, so
 nothing collides unless a fruit asks for it. A fruit either adds explicit
@@ -88,7 +84,7 @@ Interface:
     gripper.finger_qpos, gripper.actuators  # [2] addresses of the finger travel and its drive
     gripper.pin_of_geom                     # [ngeom] pin index of a tip geom, -1 for any other geom
     gripper.pin_bodies                      # [50] body ids
-    gripper.carrier_qpos                    # [50] two-stage pins only (empty otherwise): carrier slides
+    gripper.carrier_qpos, gripper.carrier_dof   # [50] addresses of the carrier slides
 """
 from __future__ import annotations
 
@@ -117,7 +113,7 @@ BODY_HEIGHT = 76.0                          # long side of the guide plate (alon
 _STEEL = [0.72, 0.74, 0.78, 1.0]
 _BODY = [0.25, 0.27, 0.30, 1.0]
 
-# Two-stage pins: solver settings of the carrier's dry friction (see the module docstring).
+# Solver settings of the carriers' dry friction (see the module docstring).
 _FRICTION_SOLREF = [0.002, 1.0]
 _FRICTION_SOLIMP = [0.9999, 0.9999, 0.001, 0.5, 2.0]
 _CARRIER_ARMATURE = 0.05                    # [kg]
@@ -128,7 +124,7 @@ _FINGER_MESHES = {"body": _BODY, "plate": [0.42, 0.45, 0.50, 1.0],
 
 @dataclass
 class Brake:
-    """Pneumatic brake of the two-stage pins: slip force from the air pressure (see the module docstring)."""
+    """Pneumatic brake of the pins: slip force from the air pressure (see the module docstring)."""
     table: dict                              # pressure_kPa, f_move_N, f_stop_N lists (config)
     schedule: list                           # [[squeeze_mm, kPa], ...], sorted; pressure while closing
     lock: float | None                       # pressure once closing has stopped (None = unchanged)
@@ -161,17 +157,17 @@ class Brake:
 @dataclass
 class Gripper:
     """Names of the gripper's parts and, after bind(), their addresses in the compiled model."""
-    k_s: float                               # pin spring [N/mm]
-    stroke: float                            # pin stroke [mm]
+    k_s: float                               # tip spring [N/mm]
+    sense_range: float                       # tip spring travel [mm]
     open_gap: float                          # tip-to-tip distance at zero travel [mm]
     pin_yz: np.ndarray                       # [P, 2] pin centres on a finger face [mm]
     tip_radius: float                        # [mm]
-    pin_travel: float = 0.0                  # two-stage pins: carrier travel [mm]
-    slip_force: float = 0.0                  # two-stage pins: force at which the carrier slides [N]
+    pin_travel: float                        # carrier travel [mm]
+    slip_force: float                        # force at which the carrier slides at the start [N]
     brake: Brake | None = None               # set when the slip force comes from a brake pressure
     tip_geoms: list[str] = field(default_factory=list)
     pin_joints: list[str] = field(default_factory=list)
-    carrier_joints: list[str] = field(default_factory=list)       # empty unless pin_model is two_stage
+    carrier_joints: list[str] = field(default_factory=list)
     finger_joints: list[str] = field(default_factory=list)
     actuator_names: list[str] = field(default_factory=list)
 
@@ -183,11 +179,10 @@ class Gripper:
         self.pin_qpos = np.array([model.joint(n).qposadr[0] for n in self.pin_joints])
         self.pin_dof = np.array([model.joint(n).dofadr[0] for n in self.pin_joints])
         self.pin_bodies = np.array([model.joint(n).bodyid[0] for n in self.pin_joints])
-        self.carrier_qpos = np.array([model.joint(n).qposadr[0] for n in self.carrier_joints], dtype=int)
-        self.carrier_dof = np.array([model.joint(n).dofadr[0] for n in self.carrier_joints], dtype=int)
-        if len(self.carrier_dof) and model.opt.solver != mujoco.mjtSolver.mjSOL_NEWTON:
-            # The carriers' nearly rigid friction needs the Newton solver (see the module docstring).
-            model.opt.solver = mujoco.mjtSolver.mjSOL_NEWTON
+        self.carrier_qpos = np.array([model.joint(n).qposadr[0] for n in self.carrier_joints])
+        self.carrier_dof = np.array([model.joint(n).dofadr[0] for n in self.carrier_joints])
+        # The carriers' nearly rigid friction needs the Newton solver (see the module docstring).
+        model.opt.solver = mujoco.mjtSolver.mjSOL_NEWTON
         self.brake_force = np.full(len(self.carrier_joints), self.slip_force)    # current friction limit [N]
         self.hold_time = 0.0                                                     # since closing stopped [s]
         self.brake_pressure = self.brake.pressure() if self.brake else 0.0       # current air pressure [kPa]
@@ -221,7 +216,7 @@ class Gripper:
 def add_gripper(spec: mujoco.MjSpec, cfg: dict, tip_contype: int = 0, tip_conaffinity: int = 0) -> Gripper:
     """Add both fingers, their pins and the finger drives to `spec`."""
     g, m = cfg["gripper"], cfg["mujoco"]["gripper"]
-    k_s, stroke = float(g["k_s"]), float(g["stroke_mm"])
+    k_s, sense_range, pin_travel = float(g["k_s"]), float(m["sense_range_mm"]), float(m["pin_travel_mm"])
     open_gap = float(cfg["closing"]["open_gap_mm"])
     pin_yz = pin_grid(cfg)
     tip_radius = 0.5 * float(m["tip_diameter_mm"] or g["pin_diameter_mm"])
@@ -234,21 +229,13 @@ def add_gripper(spec: mujoco.MjSpec, cfg: dict, tip_contype: int = 0, tip_conaff
     if use_mesh:
         _add_mesh_assets(spec)
 
-    pin_model = m.get("pin_model", "spring")
-    if pin_model not in ("spring", "two_stage"):
-        raise ValueError(f"unknown mujoco.gripper.pin_model: {pin_model}")
-    two_stage = pin_model == "two_stage"
-    pin_travel = slip_force = 0.0
+    slip_force = k_s * sense_range if m["slip_force_N"] is None else float(m["slip_force_N"])
     brake = None
-    if two_stage:
-        # the spring stage only works over the sensing range; the rest of the travel is the carrier's
-        stroke, pin_travel = float(m["sense_range_mm"]), float(m["pin_travel_mm"])
-        slip_force = k_s * stroke if m["slip_force_N"] is None else float(m["slip_force_N"])
-        if m.get("brake_pressure_kPa") is not None:
-            brake = _brake(m)
-            slip_force = brake.forces(brake.pressure())[0]
+    if m.get("brake_pressure_kPa") is not None:
+        brake = _brake(m)
+        slip_force = brake.forces(brake.pressure())[0]
 
-    gripper = Gripper(k_s=k_s, stroke=stroke, open_gap=open_gap, pin_yz=pin_yz, tip_radius=tip_radius,
+    gripper = Gripper(k_s=k_s, sense_range=sense_range, open_gap=open_gap, pin_yz=pin_yz, tip_radius=tip_radius,
                       pin_travel=pin_travel, slip_force=slip_force, brake=brake)
     for name in FINGERS:
         side = _SIDE[name]
@@ -267,24 +254,22 @@ def add_gripper(spec: mujoco.MjSpec, cfg: dict, tip_contype: int = 0, tip_conaff
                             rgba=_BODY, contype=0, conaffinity=0, mass=0.0)
 
         for i, (y, z) in enumerate(pin_yz):
-            parent = finger
-            if two_stage:
-                parent = finger.add_body(name=f"carrier_{name}_{i}", pos=[0.0, y * MM, z * MM])
-                parent.mass, parent.inertia, parent.explicitinertial = pin_mass, pin_inertia, True
-                parent.add_joint(name=f"carrier_{name}_{i}", type=mujoco.mjtJoint.mjJNT_SLIDE,
-                                 axis=[side, 0.0, 0.0], frictionloss=slip_force, armature=_CARRIER_ARMATURE,
-                                 limited=True, range=[-1.0 * MM, pin_travel * MM],
-                                 solref_limit=[0.002, 1.0], solimp_limit=[0.999, 0.999, 0.001, 0.5, 2.0],
-                                 solref_friction=_FRICTION_SOLREF, solimp_friction=_FRICTION_SOLIMP)
-                gripper.carrier_joints.append(f"carrier_{name}_{i}")
-            pin = parent.add_body(name=f"pin_{name}_{i}", pos=[0.0, 0.0, 0.0] if two_stage else [0.0, y * MM, z * MM])
+            carrier = finger.add_body(name=f"carrier_{name}_{i}", pos=[0.0, y * MM, z * MM])
+            carrier.mass, carrier.inertia, carrier.explicitinertial = pin_mass, pin_inertia, True
+            carrier.add_joint(name=f"carrier_{name}_{i}", type=mujoco.mjtJoint.mjJNT_SLIDE,
+                              axis=[side, 0.0, 0.0], frictionloss=slip_force, armature=_CARRIER_ARMATURE,
+                              limited=True, range=[-1.0 * MM, pin_travel * MM],
+                              solref_limit=[0.002, 1.0], solimp_limit=[0.999, 0.999, 0.001, 0.5, 2.0],
+                              solref_friction=_FRICTION_SOLREF, solimp_friction=_FRICTION_SOLIMP)
+            gripper.carrier_joints.append(f"carrier_{name}_{i}")
+            pin = carrier.add_body(name=f"pin_{name}_{i}", pos=[0.0, 0.0, 0.0])
             pin.mass, pin.inertia, pin.explicitinertial = pin_mass, pin_inertia, True
             # The lower limit is below zero so that a resting pin (at 0) does not sit on its limit.
             # The limit is much stiffer than MuJoCo's default (which gives way by millimetres under a
-            # few newtons), so that a bottomed-out pin acts as rigid.
+            # few newtons), so that a spring at the end of its range acts as rigid.
             pin.add_joint(name=f"slide_{name}_{i}", type=mujoco.mjtJoint.mjJNT_SLIDE, axis=[side, 0.0, 0.0],
                           stiffness=k_s * N_PER_MM, damping=pin_damping, limited=True,
-                          range=[-1.0 * MM, stroke * MM], solref_limit=[0.002, 1.0],
+                          range=[-1.0 * MM, sense_range * MM], solref_limit=[0.002, 1.0],
                           solimp_limit=[0.999, 0.999, 0.001, 0.5, 2.0])
             tip = pin.add_geom(name=f"tip_{name}_{i}", rgba=_STEEL, mass=0.0, condim=1,
                                contype=tip_contype, conaffinity=tip_conaffinity)

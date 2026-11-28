@@ -5,7 +5,7 @@
     python scripts/mujoco_grasp.py --firmness 0.1 --width 38 --offset 0.5 2 -2 --tilt 5 -3
     python scripts/mujoco_grasp.py --view                        # watch it in the MuJoCo viewer
     python scripts/mujoco_grasp.py --frames 3                    # also save rendered frames
-    python scripts/mujoco_grasp.py --two-stage --squeeze 9       # sensing spring, then the pins slide in
+    python scripts/mujoco_grasp.py --squeeze 9 --brake-pressure 24   # the pins slide in against the brake
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np  # noqa: E402
 
-from mujoco_sim.config import load_config  # noqa: E402
+from mujoco_sim.config import add_brake_arguments, apply_brake_arguments, load_config  # noqa: E402
 from mujoco_sim.contact_fruit import ContactFruit, pin_stiffness  # noqa: E402
 from mujoco_sim.grasp import run_grasp  # noqa: E402
 from mujoco_sim.view import FrameRecorder, LiveViewer  # noqa: E402
@@ -32,17 +32,14 @@ def plot_forces(res: dict, title: str, out: Path) -> None:
     n_pins = res["force"].shape[1]
     n_zero = max(int(res["finger_contact_idx"].min()) // 2, 1)
     zeroed = res["force"] - res["force"][:n_zero].mean(axis=0)
-    two_stage = bool(res["pin_slide"].any())
-    fig, axes = plt.subplots(1, 3 if two_stage else 2, figsize=(15.5 if two_stage else 10.5, 4.0))
-    ax1, ax2 = axes[0], axes[1]
-    if two_stage:
-        for p in np.flatnonzero(res["contact_idx"] >= 0):
-            finger = "left" if p < n_pins // 2 else "right"
-            axes[2].plot(res["t"], res["pin_slide"][:, p], color=FINGER_COLORS[finger], lw=1.2)
-        axes[2].axvline(res["t"][res["hold_start_idx"]], color=INK, lw=1.0, ls=":")
-        axes[2].set_xlabel("time [s]")
-        axes[2].set_ylabel("pin pushed into the finger [mm]")
-        axes[2].set_title("Pin slide (after the sensing spring)")
+    fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(15.5, 4.0))
+    for p in np.flatnonzero(res["contact_idx"] >= 0):
+        finger = "left" if p < n_pins // 2 else "right"
+        ax3.plot(res["t"], res["pin_slide"][:, p], color=FINGER_COLORS[finger], lw=1.2)
+    ax3.axvline(res["t"][res["hold_start_idx"]], color=INK, lw=1.0, ls=":")
+    ax3.set_xlabel("time [s]")
+    ax3.set_ylabel("pin pushed into the finger [mm]")
+    ax3.set_title("Pin slide (after the tip spring)")
     for p in np.flatnonzero(res["contact_idx"] >= 0):
         finger = "left" if p < n_pins // 2 else "right"
         ax1.plot(res["t"], zeroed[:, p], color=FINGER_COLORS[finger], lw=0.8, alpha=0.5)
@@ -86,16 +83,8 @@ def main() -> None:
     ap.add_argument("--squeeze", type=float, default=None,
                     help="finger travel after both fingers touch [mm] (default closing.extra_travel_mm)")
     ap.add_argument("--hold", type=float, default=None, help="hold time after closing stops [s]")
-    ap.add_argument("--two-stage", action="store_true",
-                    help="two-stage pins: a short sensing spring, then the pin slides into the finger")
-    ap.add_argument("--sense-range", type=float, default=None, help="two-stage: sensing spring range [mm]")
-    ap.add_argument("--slip-force", type=float, default=None,
-                    help="two-stage: force at which the pin slides [N] (default k_s x sensing range)")
-    ap.add_argument("--brake-pressure", type=float, nargs="+", default=None, metavar="KPA",
-                    help="two-stage: brake air pressure [kPa]; the slip force then comes from the measured "
-                         "table. Pairs 'squeeze_mm kPa ...' change it during closing, e.g. 0 31 2 0")
-    ap.add_argument("--brake-lock", type=float, default=None, help="brake pressure once closing has stopped [kPa]")
-    ap.add_argument("--no-relaxation", action="store_true", help="keep the brake force at F_move after stopping")
+    ap.add_argument("--sense-range", type=float, default=None, help="tip spring range [mm]")
+    add_brake_arguments(ap)
     ap.add_argument("--tip-friction", type=float, default=None,
                     help="friction coefficient between pin tips and fruit (the paper's rubber caps: 0.4)")
     ap.add_argument("--primitive", action="store_true", help="draw boxes and cylinders instead of the CAD meshes")
@@ -115,23 +104,9 @@ def main() -> None:
         cfg["mujoco"]["gripper"]["visual"] = "primitive"
     if args.tip_friction is not None:
         cfg["mujoco"]["contact_fruit"]["friction"] = args.tip_friction
-    if args.brake_pressure is not None:
-        bp = args.brake_pressure
-        if len(bp) > 1 and len(bp) % 2:
-            ap.error("--brake-pressure takes one pressure or pairs of squeeze_mm kPa")
-        cfg["mujoco"]["gripper"]["brake_pressure_kPa"] = bp[0] if len(bp) == 1 else \
-            [[bp[i], bp[i + 1]] for i in range(0, len(bp), 2)]
-        cfg["mujoco"]["gripper"]["brake_lock_kPa"] = args.brake_lock
-        if args.no_relaxation:
-            cfg["mujoco"]["gripper"]["brake"]["relaxation"] = False
-    if args.two_stage or args.brake_pressure is not None or args.sense_range is not None \
-            or args.slip_force is not None:
-        cfg["mujoco"]["gripper"]["pin_model"] = "two_stage"
+    apply_brake_arguments(cfg, args)
     if args.sense_range is not None:
         cfg["mujoco"]["gripper"]["sense_range_mm"] = args.sense_range
-    if args.slip_force is not None:
-        cfg["mujoco"]["gripper"]["slip_force_N"] = args.slip_force
-    two_stage = cfg["mujoco"]["gripper"]["pin_model"] == "two_stage"
     shape = Fruit(width=args.width, length=args.length or 1.15 * args.width, taper=args.taper,
                   center=args.offset, tilt=np.deg2rad(args.tilt))
     rng_stiff, rng_noise = (np.random.default_rng([args.seed, s]) for s in range(2))
@@ -177,9 +152,9 @@ def main() -> None:
         print(f"  {name:5s} finger: first contact at {t[res['finger_contact_idx'][f]]:.2f} s, "
               f"{int(touched[sl].sum())} pins touched, "
               f"sensed total at the end {res['force_clean'][-1, sl].sum():.3f} N, "
-              f"force on the fruit {res['f_fruit'][-1, sl].sum():.3f} N (peak {res['f_fruit'][:, sl].sum(axis=1).max():.3f} N)"
-              + (f", pins pushed in up to {res['pin_slide'][-1, sl].max():.2f} mm "
-                 f"({int((res['pin_slide'][-1, sl] > 0.1).sum())} slid)" if two_stage else ""))
+              f"force on the fruit {res['f_fruit'][-1, sl].sum():.3f} N (peak {res['f_fruit'][:, sl].sum(axis=1).max():.3f} N), "
+              f"pins pushed in up to {res['pin_slide'][-1, sl].max():.2f} mm "
+              f"({int((res['pin_slide'][-1, sl] > 0.1).sum())} slid)")
     print(f"both fingers in contact at {t[res['both_contact_idx']]:.2f} s (travel {res['d_both']:.2f} mm), "
           f"closing stops at {t[res['hold_start_idx']]:.2f} s (travel {res['d_stop']:.2f} mm)")
     print(f"peak force on the fruit {res['peak_fruit_force']:.3f} N, "

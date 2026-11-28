@@ -19,17 +19,20 @@ contact from the constraint force on each pin's joint, and takes the true force
 on the fruit from MuJoCo's contact list (any contact that involves a tip geom,
 rigid or flex).
 
-Closing: both fingers follow the profile of the root config (fast approach,
-slow zone). Closing stops `extra_travel_mm` after the later of the two finger
-contacts, as detected in the simulation, and is followed by the hold. As in
-the analytic simulator the recording starts `pre_contact_s` before the first
-contact and is sampled at the sensor rate.
+Closing: the finger drives are commanded along sim.contact.closing_profile,
+the profile of the analytic simulator (fast approach, slow zone). Closing stops
+`extra_travel_mm` after the later of the two finger contacts, as detected in
+the simulation, and is followed by the hold. As in the analytic simulator the
+recording starts `pre_contact_s` before the first contact and is sampled at
+the sensor rate.
 
-Differences from sim.dataset.simulate_grasp worth knowing:
-  * `d` is the measured finger travel (mean of the two fingers), which lags the
-    commanded travel by a few micrometres;
-  * `h` (also returned) is the measured travel at each pin's first touch, NaN
-    for pins that never touched during this grasp.
+Travel: `d` is the commanded finger travel, which the robot knows exactly, so
+it is what the methods are given, as in the analytic dataset. `h` (the
+commanded travel at each pin's first touch, NaN for pins that never touched),
+`d_both` and `d_stop` are commanded travels too. The measured finger position
+(mean of the two fingers) lags the command, by up to a few hundredths of a
+millimetre under load; it is returned as `d_measured`, and the measured travel
+at first touch as `h_measured`.
 """
 from __future__ import annotations
 
@@ -38,6 +41,7 @@ from typing import Callable, Protocol
 import mujoco
 import numpy as np
 
+from sim.contact import closing_profile
 from sim.sensor import apply_sensor
 
 from .gripper import MM, Gripper, add_gripper
@@ -109,10 +113,11 @@ def run_grasp(cfg: dict, fruit: FruitModel, rng_noise: np.random.Generator | Non
     """Simulate one closing + hold on `fruit`.
 
     Returns the dict of sim.dataset.simulate_grasp (arrays at the sensor rate,
-    indices relative to the start of the recording) plus `h`, `pin_slide`
-    ([T, P] mm: how far each two-stage pin has been pushed into the finger,
-    zero for single-spring pins), `n_warnings` and `sim_steps`. The sensed
-    force is always k_s times the compression of the pin's spring. `on_step` is called after every physics tick (viewer, rendering).
+    indices relative to the start of the recording) plus `h`, `d_measured`,
+    `h_measured` (see the module docstring), `pin_slide` ([T, P] mm: how far
+    each pin has been pushed into the finger), `n_warnings` and `sim_steps`.
+    The sensed force is k_s times the compression of the pin's tip spring.
+    `on_step` is called after every physics tick (viewer, rendering).
     """
     model, data, gripper = build_model(cfg, fruit)
     c = cfg["closing"]
@@ -122,20 +127,23 @@ def run_grasp(cfg: dict, fruit: FruitModel, rng_noise: np.random.Generator | Non
     n_pins = gripper.n_pins
     p = n_pins // 2
     finger_of_pin = np.repeat([0, 1], p)
-    d_slow = max((c["open_gap_mm"] - c["slow_zone_gap_mm"]) / 2.0, 0.0)
     d_limit = c["open_gap_mm"] / 2.0 - 1.0                  # same margin as sim.dataset.grasp_is_valid
     n_pre = int(round(c["pre_contact_s"] * fs))
     n_hold = int(np.ceil(c["hold_s"] * fs))
+    # Commanded travel at every tick until the fingers would meet. Where closing stops is not known
+    # in advance; cut at d_stop this equals closing_profile(d_stop, cfg) sample for sample.
+    _, profile, _ = closing_profile(c["open_gap_mm"] / 2.0, cfg)
 
     contact_step = np.full(n_pins, -1)
-    h = np.full(n_pins, np.nan)
-    slides, carrier, travels, forces = [], [], [], {}
+    h, h_measured = np.full(n_pins, np.nan), np.full(n_pins, np.nan)
+    slides, carrier, commanded, travels, forces = [], [], [], [], {}
     i0 = d_both = d_stop = hold_start = None
-    d_cmd, n = 0.0, 0
+    d_cmd, n = 0.0, 0                                       # d_cmd: drive set point reached at tick n
     while True:
         # record the state at tick n
         slides.append(data.qpos[gripper.pin_qpos] / MM)
         carrier.append(data.qpos[gripper.carrier_qpos] / MM)
+        commanded.append(d_cmd)
         travels.append(data.qpos[gripper.finger_qpos] / MM)
         if i0 is not None and ((n - i0) % step == 0 or n == hold_start):
             forces[n] = pin_contact_forces(model, data, gripper)
@@ -143,7 +151,7 @@ def run_grasp(cfg: dict, fruit: FruitModel, rng_noise: np.random.Generator | Non
             break
 
         if hold_start is None:
-            d_cmd += (c["fast_speed_mm_s"] if d_cmd < d_slow else c["slow_speed_mm_s"]) / fs
+            d_cmd = float(profile[min(n + 1, len(profile) - 1)])
             if d_stop is not None and d_cmd >= d_stop:
                 d_cmd, hold_start = d_stop, n + 1
             elif d_stop is None and d_cmd > d_limit:
@@ -157,7 +165,8 @@ def run_grasp(cfg: dict, fruit: FruitModel, rng_noise: np.random.Generator | Non
         new = (np.abs(data.qfrc_constraint[gripper.pin_dof]) > _TOUCH_FORCE) & (contact_step < 0)
         if new.any():
             contact_step[new] = n
-            h[new] = data.qpos[gripper.finger_qpos][finger_of_pin[new]] / MM
+            h[new] = d_cmd
+            h_measured[new] = data.qpos[gripper.finger_qpos][finger_of_pin[new]] / MM
             if i0 is None:
                 i0 = max(n - n_pre, 0)
             if d_stop is None and (contact_step[:p] >= 0).any() and (contact_step[p:] >= 0).any():
@@ -171,8 +180,7 @@ def run_grasp(cfg: dict, fruit: FruitModel, rng_noise: np.random.Generator | Non
         return -(-(np.asarray(idx) - i0) // step)          # ceil: first sensor sample at/after the event
 
     x_pin = np.array(slides)[keep]
-    pin_slide = np.array(carrier)[keep] if len(gripper.carrier_qpos) else np.zeros_like(x_pin)
-    d = np.array(travels)[keep].mean(axis=1)
+    pin_slide = np.array(carrier)[keep]
     t = (keep - i0) / fs
     f_fruit = np.array([forces.get(int(k), np.zeros(n_pins)) for k in keep])
     at_stop = forces[hold_start]
@@ -182,7 +190,7 @@ def run_grasp(cfg: dict, fruit: FruitModel, rng_noise: np.random.Generator | Non
     force = apply_sensor(sensed, t, cfg, rng_noise) if rng_noise is not None else sensed
     return {
         "t": t,
-        "d": d,
+        "d": np.array(commanded)[keep],
         "force": force,
         "force_clean": sensed,
         "f_fruit": f_fruit,
@@ -195,6 +203,8 @@ def run_grasp(cfg: dict, fruit: FruitModel, rng_noise: np.random.Generator | Non
         "d_both": float(d_both),
         "d_stop": float(d_stop),
         "h": h,
+        "d_measured": np.array(travels)[keep].mean(axis=1),
+        "h_measured": h_measured,
         "pin_slide": pin_slide,
         "n_warnings": int(sum(w.number for w in data.warning)),
         "sim_steps": n * substeps,

@@ -3,9 +3,8 @@
 
 One finger closes at constant speed until the pins have been pushed 10 mm against a flat
 rigid plate, then stops; the force on the plate is recorded (Huh et al., IEEE RA-L 2026,
-Fig. 6). The simulated pins are the two-stage pins with the brake model of
-mujoco_sim/gripper.py, so they also carry the sensing spring, which the pins of the paper
-did not have.
+Fig. 6). The simulated pins are the pins of mujoco_sim/gripper.py with its brake model,
+so they also carry the tip spring, which the pins of the paper did not have.
 
     python scripts/mujoco_brake_test.py          # table + outputs/mujoco/brake/brake_test.png
 """
@@ -66,7 +65,7 @@ def push(cfg: dict, pressure: float, pins, speed: float, hold_s: float = 3.0) ->
     the plate [N], sensed force (sum of the spring forces) [N] and the centre pin's slide [mm].
     """
     cfg = copy.deepcopy(cfg)
-    cfg["mujoco"]["gripper"].update(pin_model="two_stage", visual="primitive", brake_pressure_kPa=pressure)
+    cfg["mujoco"]["gripper"].update(visual="primitive", brake_pressure_kPa=pressure)
     plate = Plate(cfg, pins)
     model, data, gripper = build_model(cfg, plate)
     dt = model.opt.timestep
@@ -129,7 +128,7 @@ def plot(single: dict, array: dict, table: dict, out: Path) -> None:
     labels += ["paper: plateau while moving", "paper: after stopping"]
     ax1.legend(handles[::-1], labels[::-1], loc="upper left", fontsize=8, ncol=2)
     ax2.legend(loc="upper left", fontsize=8)
-    fig.suptitle("Brake test: simulated two-stage pins (lines; dotted = time after stopping, 1 mm per second) "
+    fig.suptitle("Brake test: simulated pins (lines; dotted = time after stopping, 1 mm per second) "
                  "against the paper's levels", fontsize=11)
     fig.tight_layout()
     out.parent.mkdir(parents=True, exist_ok=True)
