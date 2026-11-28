@@ -90,7 +90,7 @@ closing:
 # Sensor
 # -----------------------------------------------------------------------------
 # Values tagged MEASURED come from one single-pin CapSense log (2026-11-09, hand presses,
-# assumed to be full 10 mm strokes); see scripts/analyze_sensor_log.py. They are rough
+# assumed to be full 10 mm strokes; see deprecated/analyze_sensor_log.py). They are rough
 # and should be redone with a proper calibration run.
 sensor:
   sample_rate_hz: 40.0        # MEASURED (~39 Hz, irregular in the log; modelled as regular)
@@ -99,12 +99,6 @@ sensor:
                               #   signal did not return to rest after a release (std 0.66 N per release).
   drift_sigma_N_per_s: 0.03   # PLACEHOLDER: per-pin linear drift during a grasp. The log drifted 0.16 N/s
                               #   for its first 3 s and then stayed flat, so a small typical value is used.
-  save_counts: false          # also store a raw-counts copy of the data (doubles the file size)
-  counts:
-    gain_counts_per_N: 400.0  # MEASURED: median press 2000 counts / (k_s * stroke = 5 N)
-    offset_counts: 50670.0    # MEASURED: rest level
-    nonlinearity: linear      # "linear" or "inv_gap" (capacitance ~ 1/gap); unknown until calibrated
-    gap0_mm: 12.0             # PLACEHOLDER: electrode gap at zero pin displacement (only for inv_gap)
 
 # -----------------------------------------------------------------------------
 # Dataset
@@ -112,18 +106,9 @@ sensor:
 dataset:
   n_grasps: 3000
   split_fractions: [0.70, 0.15, 0.15]   # train, val, test
-  path: data/grasps.npz
 
-# -----------------------------------------------------------------------------
-# Force budget
-# -----------------------------------------------------------------------------
 force_budget:
   bruise_threshold_N: 8.0     # strawberry bruise threshold (from the project brief)
-  widths_mm: [25.0, 32.5, 40.0]         # PLACEHOLDER: sizes to plot
-  length_to_width: 1.15       # PLACEHOLDER: fruit length = ratio * width for the budget fruit
-  taper: 0.3                  # PLACEHOLDER: nominal taper for the budget fruit
-  max_travel_mm: 10.0         # plotted/searched travel range after both-finger contact
-  k_s_sweep: [0.1, 1.0, 19]   # lo, hi, number of points [N/mm]
 
 # -----------------------------------------------------------------------------
 # Physics baseline
@@ -134,9 +119,6 @@ baseline:
   min_samples: 5              # minimum in-contact samples needed to estimate a pin
   min_travel_mm: 0.3          # minimum estimated travel past contact needed to estimate a pin
   k_f_cap_rel: 10.0           # estimates are capped at this multiple of k_s (series formula blows up at k_eff -> k_s)
-  fit_drift: true             # give each pin a straight-line drift term (needs pre_contact_s of a few seconds)
-  soft_z_grid: [2.0, 3.0, 4.0, 5.0, 6.0, 8.0]     # candidate "standard errors below the fruit", picked on train
-  soft_ratio_grid: [0.5, 0.6, 0.7, 0.8, 0.9]      # candidate "pin slope / fruit slope" limits, picked on train
   travel_fractions: [0.05, 0.1, 0.2, 0.4, 0.6, 0.8, 1.0]   # fractions of the travel after both-finger contact at
                                                            #   which the baseline and the learned models are scored
 
@@ -149,7 +131,6 @@ encoding:
                               #   0.25 is one sigma of the smoothed noise. At 1.0 the threshold was coarser than
                               #   the noise and nearly all force spikes were noise spikes; the SNN learned nothing.
   travel_threshold_mm: 0.05   # travel-channel delta threshold
-  path: data/spikes.npz
 
 # -----------------------------------------------------------------------------
 # Learned models (LSTM and SNN); see models/

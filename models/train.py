@@ -1,42 +1,128 @@
-"""Training and evaluation shared by the LSTM and the SNN.
+"""Training and evaluation shared by the LSTM and the SNN, and one seed of an experiment (scripts/train.py).
 
-The loss is taken at the cut index of every travel fraction at once, so one
-model answers "how early in the grasp can we tell?" the same way the physics
-baseline does. Each fraction's share of the loss is set by models.fraction_weights.
-Model selection uses the validation split only.
+The loss is taken at the cut index of every travel fraction at once (weighted by
+models.fraction_weights), so one model answers "how early can we tell?" the same way the
+physics baseline does. Model selection uses the validation split only.
 """
 from __future__ import annotations
 
 import copy
+import datetime
+import json
+import subprocess
+import time
+from pathlib import Path
 
 import numpy as np
 import torch
 from torch import nn
 
-from baselines.physics import confusion_matrix
-from sim.dataset import ripeness_class
+from baselines.physics import peak_force_at, run_baseline, travel_cut_indices
+from sim.config import ROOT
+from sim.dataset import generate_dataset, ripeness_class
 
-from .data import permute_pins, pin_symmetries
+from .data import cut_table, log_firmness, lstm_inputs, permute_pins, pin_symmetries, snn_inputs
+from .nets import PinLSTM, PinSNN
+
+
+def code_version() -> dict:
+    """Commit the code is at, and whether files differ from it. None when git is not available."""
+    def git(*args: str) -> str | None:
+        try:
+            return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+        except (OSError, subprocess.CalledProcessError):
+            return None
+
+    status = git("status", "--porcelain")
+    return {"commit": git("rev-parse", "--short", "HEAD"), "uncommitted_changes": None if status is None else bool(status)}
+
+
+def make_dataset(cfg: dict, simulator: str, log=print, workers: int = 8) -> tuple[dict, str | None]:
+    """The dataset of one seed (cfg holds it), and its cache file relative to the project (None if analytic)."""
+    if simulator == "analytic":
+        return generate_dataset(cfg), None
+    from mujoco_sim.dataset import cached_dataset
+    data, path = cached_dataset(cfg, workers, log)
+    return data, str(path.relative_to(ROOT))
+
+
+def settings(cfg: dict, simulator: str = "analytic") -> dict:
+    """What has to match for two runs to belong to one experiment: the simulator and the config without the seed."""
+    return json.loads(json.dumps({"simulator": simulator, **{k: v for k, v in cfg.items() if k != "seed"}}))
+
+
+def check_experiment(folder: Path, cfg: dict, simulator: str) -> None:
+    """Refuse to add runs to an experiment folder whose result files were made with other settings."""
+    for path in sorted(folder.glob("*_seed*.json")):
+        run = json.loads(path.read_text(encoding="utf-8"))
+        if settings(run["config"], run.get("simulator", "analytic")) != settings(cfg, simulator):
+            raise SystemExit(f"{path} was made with different settings or another simulator than the current "
+                             "config. Use a new --name for a new set of settings.")
+
+
+def run_seed(seed: int, kind: str, cfg: dict, simulator: str, workers: int, device: str, log, weights: Path) -> dict:
+    """Baseline and model for one seed; saves the weights and returns the content of the result file."""
+    cfg = dict(cfg, seed=seed)
+    started = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+    t0 = time.time()
+    data, data_path = make_dataset(cfg, simulator, log, workers)
+    data_minutes = round((time.time() - t0) / 60, 1)
+    base = [{"fraction": r["fraction"], **{s: {k: r[s][k] for k in ("accuracy", "k_f_median_rel_error")}
+                                           for s in ("train", "val", "test")}} for r in run_baseline(data, cfg)]
+    model, mean, std, info = train_and_evaluate(kind, data, cfg, device, log)
+    torch.save({"state_dict": model.state_dict(), "target_mean": mean, "target_std": std}, weights)
+    peak = []
+    for r in base:          # true peak force on the fruit up to each travel fraction: mean and 95th percentile [N]
+        force = peak_force_at(data, travel_cut_indices(data, r["fraction"]))
+        peak.append({"fraction": float(r["fraction"]), **{
+            s: {"mean": float(force[data[f"{s}_idx"]].mean()), "p95": float(np.percentile(force[data[f"{s}_idx"]], 95))}
+            for s in ("train", "val", "test")}})
+    return {"model": kind, "seed": seed, "simulator": simulator, "dataset": data_path, "started": started,
+            "minutes": round((time.time() - t0) / 60, 1), "data_minutes": data_minutes,
+            "device": torch.cuda.get_device_name(0) if device.startswith("cuda") else device, "code": code_version(),
+            "parameters": info["parameters"], "best_epoch": info["best_epoch"], "best_val": info["best_val"],
+            "fractions": [r["fraction"] for r in base], "results": {"baseline": base, "model": info["results"]},
+            "peak_force_N": peak, "spikes": info.get("spikes"), "history": info["history"], "config": cfg}
+
+
+def run_experiment(folder: Path, kind: str, seeds, cfg: dict, simulator: str, workers: int, device: str) -> tuple[list, object]:
+    """Train the seeds that have no result file yet; returns (every seed's result, log function).
+    Everything logged also goes to <model>.log; with nothing to train the settings are not checked."""
+    folder.mkdir(parents=True, exist_ok=True)
+
+    def log(line: str) -> None:
+        print(line, flush=True)
+        with open(folder / f"{kind}.log", "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+
+    if not all((folder / f"{kind}_seed{seed}.json").exists() for seed in seeds):
+        check_experiment(folder, cfg, simulator)
+    runs = []
+    for seed in seeds:
+        path = folder / f"{kind}_seed{seed}.json"
+        if path.exists():
+            log(f"seed {seed}: already done ({path.name})")
+        else:
+            log(f"\n=== {folder.name}: {kind} seed {seed} ===")
+            result = {"experiment": folder.name, **run_seed(seed, kind, cfg, simulator, workers, device, log, path.with_suffix(".pt"))}
+            path.write_text(json.dumps(result, indent=2), encoding="utf-8")
+            log(f"seed {seed} done in {result['minutes']} min")
+            torch.cuda.empty_cache()
+        runs.append(json.loads(path.read_text(encoding="utf-8")))
+    return runs, log
 
 
 def predict(model: nn.Module, x: torch.Tensor, cuts: torch.Tensor, batch: int) -> torch.Tensor:
     """Model output at the cut indices, [N, F]."""
     model.eval()
-    out = []
     with torch.no_grad():
-        for i in range(0, len(x), batch):
-            out.append(model(x[i:i + batch]).gather(1, cuts[i:i + batch]))
-    return torch.cat(out)
+        return torch.cat([model(x[i:i + batch]).gather(1, cuts[i:i + batch]) for i in range(0, len(x), batch)])
 
 
 def fit(model: nn.Module, x: torch.Tensor, y: torch.Tensor, cuts: torch.Tensor, train_idx, val_idx,
         cfg: dict, hp: dict, log=print) -> dict:
-    """Train on train_idx, keep the weights with the lowest validation loss. Returns the loss history.
-
-    hp: this model's entry in the config (epochs, batch_size, lr).
-    """
+    """Train on train_idx and keep the weights with the lowest validation loss; hp: the model's config entry."""
     m = {**cfg["models"], **hp}
-    n_pins = model.n_pins
     perms = torch.as_tensor(pin_symmetries(cfg["gripper"]["pins_per_side"]), device=x.device)
     train_idx = torch.as_tensor(train_idx, device=x.device)
     val_idx = torch.as_tensor(val_idx, device=x.device)
@@ -45,12 +131,9 @@ def fit(model: nn.Module, x: torch.Tensor, y: torch.Tensor, cuts: torch.Tensor, 
     steps = m["epochs"] * -(-len(train_idx) // m["batch_size"])
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=m["lr"], total_steps=steps)
     weights = torch.as_tensor(m["fraction_weights"], dtype=torch.float32, device=x.device)
-    if len(weights) != cuts.shape[1]:
-        raise ValueError("models.fraction_weights needs one entry per baseline.travel_fractions entry")
     weights = weights / weights.sum()
 
     def loss_fn(pred: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
-        """SmoothL1 per travel fraction, averaged over grasps, then the weighted sum over fractions."""
         per_cut = nn.functional.smooth_l1_loss(pred, target[:, None].expand_as(pred), reduction="none").mean(dim=0)
         return (per_cut * weights).sum()
 
@@ -63,16 +146,14 @@ def fit(model: nn.Module, x: torch.Tensor, y: torch.Tensor, cuts: torch.Tensor, 
         for i in range(0, len(order), m["batch_size"]):
             idx = order[i:i + m["batch_size"]]
             perm = perms[torch.randint(len(perms), (1,), device=x.device, generator=gen).item()]
-            pred = model(permute_pins(x[idx], perm, n_pins)).gather(1, cuts[idx])
-            loss = loss_fn(pred, y[idx])
+            loss = loss_fn(model(permute_pins(x[idx], perm, model.n_pins)).gather(1, cuts[idx]), y[idx])
             opt.zero_grad()
             loss.backward()
             nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             opt.step()
             sched.step()
             total += loss.item() * len(idx)
-        val_pred = predict(model, x[val_idx], cuts[val_idx], m["batch_size"])
-        val = loss_fn(val_pred, y[val_idx]).item()
+        val = loss_fn(predict(model, x[val_idx], cuts[val_idx], m["batch_size"]), y[val_idx]).item()
         history.append({"epoch": epoch + 1, "train": total / len(order), "val": val})
         if val < best["val"]:
             best = {"val": val, "epoch": epoch + 1, "state": copy.deepcopy(model.state_dict())}
@@ -84,23 +165,12 @@ def fit(model: nn.Module, x: torch.Tensor, y: torch.Tensor, cuts: torch.Tensor, 
 
 
 def train_and_evaluate(kind: str, data: dict, cfg: dict, device: str, log=print):
-    """Build the inputs, train a model on a dataset and score it.
-
-    kind: "lstm" (LSTM on the readings), "snn" (SNN on the delta spikes) or "lstm_spikes"
-    (the LSTM, with its own hyperparameters, on the SNN's spike input: shows how much is
-    lost by the spike encoding alone).
-
-    Returns (model, target mean, target std, info) where info holds the parameter count,
-    the loss history and the per-fraction results; for the SNN also its spike rates.
-    """
-    from .data import cut_table, log_firmness, lstm_inputs, snn_inputs
-    from .nets import PinLSTM, PinSNN
-
+    """Train and score "lstm" (readings), "snn" (delta spikes) or "lstm_spikes" (the LSTM on the spikes, to show
+    what the encoding alone loses). Returns (model, target mean, target std, info)."""
     hp = cfg["models"]["snn" if kind == "snn" else "lstm"]
     fractions = cfg["baseline"]["travel_fractions"]
     n_pins = data["X"].shape[2] - 1
     torch.manual_seed(int(cfg["seed"]))
-
     inputs = lstm_inputs(data, cfg) if kind == "lstm" else snn_inputs(data, cfg)
     target = log_firmness(data)
     mean, std = float(target[data["train_idx"]].mean()), float(target[data["train_idx"]].std())
@@ -129,16 +199,9 @@ def train_and_evaluate(kind: str, data: dict, cfg: dict, device: str, log=print)
 
 
 def match_initial_rates(model: nn.Module, x: torch.Tensor, target: float, log=print) -> None:
-    """Scale the starting weights of each spiking layer until its neurons fire about `target` times per step on x.
-
-    Without biases the default starting weights leave the SNN almost silent, and a silent
-    network passes no gradient. Layers are adjusted in order, input side first; in layer 2
-    only the weights from layer 1 are scaled, not the recurrent ones (scaling those makes
-    the rate jump). Needs bias-free layers: with biases the firing does not depend on the
-    weights enough.
-    """
-    if model.fc1.bias is not None:
-        raise ValueError("models.snn.init_rate needs models.snn.bias: false")
+    """Scale each spiking layer's starting weights until it fires about `target` times per step on x:
+    without biases the default weights leave the SNN almost silent, and a silent network passes no
+    gradient. In layer 2 only the weights from layer 1 are scaled (the recurrent ones make the rate jump)."""
     model.eval()
     with torch.no_grad():
         for i, layer in enumerate((model.fc1, model.fc2, model.fc3)):
@@ -153,11 +216,8 @@ def match_initial_rates(model: nn.Module, x: torch.Tensor, target: float, log=pr
 
 
 def spike_rates(model: nn.Module, x: torch.Tensor, batch: int) -> dict:
-    """How often the SNN's inputs and neurons spike on the grasps x.
-
-    rate: spikes per time step, averaged over neurons, time steps (padding included) and grasps.
-    silent: fraction of the layer's neurons that never spiked on any of these grasps.
-    """
+    """Spikes per step (mean over neurons, steps including padding, and grasps), the share of
+    neurons that never spiked, and the busiest neuron's rate, per layer."""
     model.eval()
     total = None
     with torch.no_grad():
@@ -175,19 +235,20 @@ def spike_rates(model: nn.Module, x: torch.Tensor, batch: int) -> dict:
 
 
 def evaluate(k_pred: np.ndarray, data: dict, cfg: dict, fractions) -> list[dict]:
-    """Same metrics as the physics baseline, per travel fraction and split. k_pred: [N, F] in N/mm."""
+    """Accuracy, confusion matrix (rows true, columns predicted) and median firmness error per
+    fraction and split; k_pred [N, F] in N/mm."""
     f = cfg["fruit"]
     k_true, y = data["fruit_k_f_base"], data["y"].astype(int)
     y_pred = ripeness_class(cfg, k_pred / f["k_f_reference"])
+    n_classes = len(f["class_names"])
     results = []
     for j, fraction in enumerate(fractions):
         row = {"fraction": float(fraction)}
         for name in ("train", "val", "test"):
             idx = data[f"{name}_idx"]
-            row[name] = {
-                "accuracy": float((y_pred[idx, j] == y[idx]).mean()),
-                "confusion": confusion_matrix(y[idx], y_pred[idx, j], len(f["class_names"])).tolist(),
-                "k_f_median_rel_error": float(np.median(np.abs(k_pred[idx, j] / k_true[idx] - 1.0))),
-            }
+            confusion = np.zeros((n_classes, n_classes), dtype=int)
+            np.add.at(confusion, (y[idx], y_pred[idx, j]), 1)
+            row[name] = {"accuracy": float((y_pred[idx, j] == y[idx]).mean()), "confusion": confusion.tolist(),
+                         "k_f_median_rel_error": float(np.median(np.abs(k_pred[idx, j] / k_true[idx] - 1.0)))}
         results.append(row)
     return results

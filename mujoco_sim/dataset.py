@@ -1,32 +1,11 @@
-"""Dataset generation with the MuJoCo simulator, in the format of sim/dataset.py.
+"""Dataset generation with the MuJoCo simulator, in the format of sim/dataset.py (keys added: README.md).
 
-Grasp number i uses the same random streams as sim.dataset.generate_grasp, so
-for the same seed it is the same fruit (size, pose, firmness, soft patches,
-per-pin stiffness variation) and the same sensor noise as grasp i of the
-analytic dataset; only the physics differs. The fruit is the rigid one
-(contact_fruit.py; the training data) or the deformable one (flex_fruit.py;
-for test sets only).
-
-Fields that differ in meaning from the analytic dataset, and fields added:
-    X[..., -1]   commanded finger travel [mm], as in the analytic dataset (see grasp.py)
-    h            commanded travel at each pin's first touch; NaN for pins that never touched
-                 during the grasp (analytic: ray-cast travel, NaN only if the ray misses)
-    k_f_true     NaN for pins whose tip cannot reach the fruit (analytic: whose centre ray misses)
-    d_measured   [N, T]  float32  measured finger travel [mm], zero padded like X
-    h_measured   [N, 50] float32  measured finger travel at each pin's first touch [mm]
-    grasp_index  [N]     int32    number of the grasp in the full dataset of N_full grasps; it
-                                  differs from the row when only one split is generated
-    fruit_model  str              "rigid" or "deformable"
-
-The arrays are assembled and saved by sim.dataset itself (generate_dataset,
-save_dataset); its per-grasp function is swapped for a lookup of the MuJoCo
-results while it runs, so the format cannot drift apart.
-
-Training data for scripts/run_seeds.py comes from cached_dataset: rigid fruit,
-dataset.n_grasps of the root config, stored as data/mujoco/grasps_seed<k>_<id>.npz
-where <id> is a hash of the settings the grasps depend on. The settings are also
-stored in the file (`settings_json`) and compared when it is loaded, so a file
-made with other settings is never used.
+Grasp i uses the random streams of sim.dataset.generate_grasp, so for the same seed it is the
+same fruit and sensor noise as grasp i of the analytic dataset; only the physics differs. The
+arrays are assembled by sim.dataset.generate_dataset itself, its per-grasp function swapped for
+a lookup of the MuJoCo results, so the formats cannot drift apart. Training data is cached as
+data/mujoco/grasps_seed<k>_<hash of the settings>.npz; the settings are stored in the file and
+compared when it is loaded.
 """
 from __future__ import annotations
 
@@ -36,7 +15,6 @@ import json
 import os
 import time
 from concurrent.futures import ProcessPoolExecutor
-from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -50,100 +28,69 @@ from .contact_fruit import ContactFruit, pin_stiffness
 from .flex_fruit import run_flex_grasp
 from .grasp import run_grasp
 
-FRUITS = ("rigid", "deformable")
-CACHE_DIR = "data/mujoco"
-
 
 def generate_grasp(cfg: dict, index: int, split: str, pin_yz: np.ndarray, fruit: str = "rigid") -> dict:
-    """Generate grasp number `index` in MuJoCo. Fully determined by (cfg.seed, index)."""
-    seed = int(cfg["seed"])
-    rng_label, rng_geom, rng_stiff, rng_noise = (np.random.default_rng([seed, index, s]) for s in range(4))
+    """Grasp number `index` in MuJoCo, fully determined by (cfg.seed, index)."""
+    rng_label, rng_geom, rng_stiff, rng_noise = (np.random.default_rng([int(cfg["seed"]), index, s])
+                                                 for s in range(4))
     k_base = sim_dataset.sample_firmness(rng_label, cfg)
     label = int(sim_dataset.ripeness_class(cfg, k_base / cfg["fruit"]["k_f_reference"]))
-
-    ranges_key = "heldout" if split == "test" else "train"
     for _ in range(100):                    # same rejection rule as the analytic simulator
-        shape = sample_fruit(rng_geom, cfg, ranges_key)
-        h_ray, _ = contact_travel(shape, pin_yz, cfg["closing"]["open_gap_mm"])
-        if sim_dataset.grasp_is_valid(cfg, h_ray):
+        shape = sample_fruit(rng_geom, cfg, "heldout" if split == "test" else "train")
+        if sim_dataset.grasp_is_valid(cfg, contact_travel(shape, pin_yz, cfg["closing"]["open_gap_mm"])[0]):
             break
     else:
         raise RuntimeError("could not sample a graspable fruit; check the config ranges")
-
     add_soft_patches(rng_stiff, cfg, shape)
     k_f, in_patch = pin_stiffness(rng_stiff, cfg, k_base, shape, pin_yz)
     if fruit == "rigid":
         grasp = run_grasp(cfg, ContactFruit(cfg, shape, k_f), rng_noise)
-    elif fruit == "deformable":
-        grasp = run_flex_grasp(cfg, shape, k_f, rng_noise)
     else:
-        raise ValueError(f"unknown fruit: {fruit} (one of {FRUITS})")
-    grasp.update(label=label, k_f=k_f, k_f_base=k_base, fruit=shape,
-                 soft_mask=in_patch & (grasp["contact_idx"] >= 0))
+        grasp = run_flex_grasp(cfg, shape, k_f, rng_noise)
+    grasp.update(label=label, k_f=k_f, k_f_base=k_base, fruit=shape, soft_mask=in_patch & (grasp["contact_idx"] >= 0))
     return grasp
 
 
 def _worker(args) -> dict:
-    cfg, index, split, pin_yz, fruit = args
-    grasp = generate_grasp(cfg, index, split, pin_yz, fruit)
+    grasp = generate_grasp(*args)
     grasp["force"] = grasp["force"].astype(np.float32)
-    # not stored; keeps the parent's memory small
-    grasp["force_clean"] = grasp["f_fruit"] = grasp["pin_slide"] = None
+    grasp["force_clean"] = grasp["f_fruit"] = grasp["pin_slide"] = None     # keeps the parent's memory small
     return grasp
-
-
-@contextmanager
-def _grasp_source(fn):
-    """Make sim.dataset.generate_dataset take its grasps from `fn` instead of the analytic model."""
-    original = sim_dataset.generate_grasp
-    sim_dataset.generate_grasp = fn
-    try:
-        yield
-    finally:
-        sim_dataset.generate_grasp = original
 
 
 def generate_dataset(cfg: dict, n_grasps: int | None = None, workers: int | None = None,
                      progress: bool = False, fruit: str = "rigid", split: str | None = None) -> dict:
-    """Generate the dataset as a dict of arrays (see sim/dataset.py and the module docstring for the keys).
-
-    n_grasps is the size of the full dataset; it fixes which grasps are train, val and test. With
-    `split` ("train", "val" or "test") only that split's grasps are simulated and stored; they are
-    the same grasps as in the full dataset (see `grasp_index`).
-    """
-    if fruit not in FRUITS:
-        raise ValueError(f"unknown fruit: {fruit} (one of {FRUITS})")
-    settings = cfg["mujoco"]["dataset"] if "dataset" in cfg["mujoco"] else {}
+    """The dataset as a dict of arrays. n_grasps is the size of the full dataset, which fixes the
+    split of every grasp; with `split` only that split's grasps are simulated and stored."""
+    settings = cfg["mujoco"].get("dataset", {})
     n = int(n_grasps or settings["n_grasps"])
     workers = max(int(workers or settings.get("workers", 1)), 1)
-    sizes = sim_dataset._split_sizes(n, cfg["dataset"]["split_fractions"])
-    split_of = np.repeat(np.arange(3), sizes)
+    split_of = np.repeat(np.arange(3), sim_dataset._split_sizes(n, cfg["dataset"]["split_fractions"]))
     indices = np.arange(n) if split is None else np.flatnonzero(split_of == sim_dataset.SPLITS.index(split))
-    if not len(indices):
-        raise ValueError(f"a dataset of {n} grasps has no {split} grasps")
     pin_yz = pin_grid(cfg)
     run_cfg = copy.deepcopy(cfg)
-    run_cfg["mujoco"]["gripper"]["visual"] = "primitive"   # nothing is drawn, so skip loading the CAD meshes
+    run_cfg["mujoco"]["gripper"]["visual"] = "none"        # nothing is drawn, so skip loading the CAD meshes
     tasks = [(run_cfg, int(i), sim_dataset.SPLITS[split_of[i]], pin_yz, fruit) for i in indices]
 
-    grasps, warnings = [], 0
-    if workers == 1:
-        results = map(_worker, tasks)
-    else:
-        pool = ProcessPoolExecutor(max_workers=workers)
-        results = pool.map(_worker, tasks, chunksize=1 if fruit == "deformable" else 4)
+    pool = ProcessPoolExecutor(max_workers=workers) if workers > 1 else None
+    results = pool.map(_worker, tasks, chunksize=1 if fruit == "deformable" else 4) if pool else map(_worker, tasks)
+    grasps = []
     for i, grasp in enumerate(results):
-        warnings += grasp["n_warnings"]
         grasps.append(grasp)
         if progress and (i + 1) % 100 == 0:
             print(f"  {i + 1}/{len(tasks)} grasps", flush=True)
-    if workers > 1:
+    if pool:
         pool.shutdown()
+    warnings = sum(g["n_warnings"] for g in grasps)
     if warnings:
         print(f"MuJoCo raised {warnings} warnings; check MUJOCO_LOG.TXT")
 
-    with _grasp_source(lambda _cfg, row, _split, _pin_yz: grasps[row]):
+    original = sim_dataset.generate_grasp
+    sim_dataset.generate_grasp = lambda _cfg, row, _split, _pin_yz: grasps[row]
+    try:
         data = sim_dataset.generate_dataset(cfg, len(indices))
+    finally:
+        sim_dataset.generate_grasp = original
     if split is not None:
         data["split"][:] = sim_dataset.SPLITS.index(split)
         for s, name in enumerate(sim_dataset.SPLITS):
@@ -156,12 +103,36 @@ def generate_dataset(cfg: dict, n_grasps: int | None = None, workers: int | None
     return data
 
 
-def rigid_config(cfg: dict) -> dict:
-    """Copy of the merged config with only the MuJoCo settings that grasps on the rigid fruit depend on.
+def write_datasets(cfg: dict, seeds, pattern: str, n=None, workers=None, fruit: str = "rigid", split=None) -> None:
+    """Generate and save one dataset per seed ("{seed}" in pattern is replaced) and print what is in it."""
+    if len(seeds) > 1 and "{seed}" not in pattern:
+        raise SystemExit("with several seeds --out must contain {seed}")
+    g = cfg["mujoco"]["gripper"]
+    print(f"{fruit} fruit, brake pressure {g['brake_pressure_kPa']} kPa, lock {g['brake_lock_kPa']}, "
+          f"slip force {g['slip_force_N']}, split {split or 'all'}")
+    for seed in seeds:
+        cfg["seed"] = seed
+        out = resolve(pattern.replace("{seed}", str(seed)))
+        t0 = time.time()
+        d = generate_dataset(cfg, n, workers, progress=True, fruit=fruit, split=split)
+        t_gen = time.time() - t0
+        sim_dataset.save_dataset(d, out)
+        names, limit, peak = [str(c) for c in d["class_names"]], cfg["force_budget"]["bruise_threshold_N"], d["peak_fruit_force"]
+        print(f"\nseed {seed}: {len(d['y'])} grasps in {t_gen:.1f} s ({t_gen / len(d['y']):.2f} s per grasp) -> {out} "
+              f"({out.stat().st_size / 1e6:.1f} MB)\nX shape {d['X'].shape}, grasp length {d['lengths'].min()}-"
+              f"{d['lengths'].max()} samples")
+        for name in sim_dataset.SPLITS:
+            counts = np.bincount(d["y"][d[f"{name}_idx"]], minlength=len(names))
+            print(f"  {name:5s}: {len(d[f'{name}_idx']):5d} grasps | " + ", ".join(f"{c} {k}" for c, k in zip(names, counts)))
+        print(f"pins touching per grasp: mean {(d['contact_idx'] >= 0).sum(1).mean():.1f}, grasps with a touched soft "
+              f"spot: {(d['soft_mask'].sum(1) > 0).mean():.1%}\npeak force on the fruit at the end of closing: median "
+              f"{np.median(peak):.2f} N, max {peak.max():.2f} N, over the {limit:g} N bruise threshold in "
+              f"{(peak > limit).mean():.1%} of grasps")
 
-    Drops the deformable fruit's settings (flex) and the generator's (dataset: size, path, workers;
-    run_seeds.py takes the size from the root config's dataset.n_grasps).
-    """
+
+def rigid_config(cfg: dict) -> dict:
+    """Copy of the merged config without the settings rigid-fruit grasps do not depend on (flex,
+    dataset; scripts/train.py takes the size from the root config's dataset.n_grasps)."""
     out = copy.deepcopy(cfg)
     out["mujoco"] = {k: v for k, v in out["mujoco"].items() if k not in ("flex", "dataset")}
     return out
@@ -173,17 +144,13 @@ def data_settings(cfg: dict) -> dict:
 
 
 def cache_path(cfg: dict) -> Path:
-    """Where the cached training dataset of this config (seed included) lives."""
     cfg = rigid_config(cfg)
     digest = hashlib.sha1(json.dumps(data_settings(cfg), sort_keys=True).encode()).hexdigest()[:10]
-    return resolve(CACHE_DIR) / f"grasps_seed{int(cfg['seed'])}_{digest}.npz"
+    return resolve("data/mujoco") / f"grasps_seed{int(cfg['seed'])}_{digest}.npz"
 
 
 def cached_dataset(cfg: dict, workers: int = 8, log=print) -> tuple[dict, Path]:
-    """Training dataset of run_seeds.py on the rigid fruit: loaded from the cache, or generated and cached.
-
-    Returns (data, path). The file is only used if the settings stored in it equal this config's.
-    """
+    """Training dataset of scripts/train.py on the rigid fruit, from the cache or generated and cached."""
     cfg = rigid_config(cfg)
     wanted = data_settings(cfg)
     path = cache_path(cfg)

@@ -22,10 +22,10 @@ analytic simulator), the real sensor's calibration, rubber tip caps, a moving fr
 ## How the log works
 
 One entry per experiment, newest last. An experiment is one set of settings run over
-several seeds with `scripts/run_seeds.py --name <name>`. Its files are in
+several seeds with `scripts/train.py --name <name>`. Its files are in
 `outputs/experiments/<name>/` (not in git; the numbers that matter are copied here).
-`python scripts/list_experiments.py` prints one line per result file and writes the
-same, with all settings and per-fraction results, to `outputs/experiments/index.csv`.
+`python scripts/evaluate.py index` prints one line per result file and writes the
+same, with all settings and per-fraction results, to `outputs/report/index.csv`.
 
 All numbers are on the test split (fruit sizes and positions not seen in training),
 mean over seeds. "Travel" is the fraction of the squeeze after both fingers touch.
@@ -53,8 +53,8 @@ Experiments 02 to 05 have one seed per model (02: two for the LSTM). Only 01 has
 
 `<model>.log` in the same folder is everything the run printed, and `<model>_seed<k>.pt`
 holds the trained weights (from experiment 03's LSTM runs onward).
-`scripts/force_vs_accuracy.py <name>` prints the force each method needs for a given accuracy.
-`scripts/compare_models.py <name>/<model> ...` plots runs from different experiments together.
+`scripts/evaluate.py compare <name>` prints the force each method needs for a given accuracy.
+`scripts/evaluate.py compare <name>/<model> ...` plots runs from different experiments together.
 Files in `01` and `02` were converted from an older format: their `history` has the first
 and every tenth epoch only, and `best_val` is the rounded value from the log (see the
 `note` key in each file).
@@ -259,7 +259,7 @@ Median firmness error %:
 
 Best validation loss and spikes per neuron per time step on the test split (input: 0.035).
 These rates average over the zero padding after shorter grasps, so they read low: over valid
-steps only, layer 2 of 05c fires 0.243 times per step, not 0.198 (`scripts/count_operations.py`).
+steps only, layer 2 of 05c fires 0.243 times per step, not 0.198 (`scripts/evaluate.py energy`).
 
 | Run | Best val (epoch) | Layer 1 | Layer 2 | Layer 3 | Layer-3 neurons that never fire |
 |---|---|---|---|---|---|
@@ -321,7 +321,7 @@ Question: do the methods hold up on physics that is not the analytic model's for
 was trained or refitted: baseline thresholds from the analytic train split, LSTM from 03 seed 0,
 SNN from 05c seed 0. Test data: 450 MuJoCo rigid-fruit test grasps (`mujoco_sim`, domed 4 mm
 tips, one soft contact per pin), with the same fruits, labels and sensor noise as the analytic
-test split (`data/mujoco_contact/grasps_n3000.npz`, made with `scripts/mujoco_generate_data.py`).
+test split (`data/mujoco_contact/grasps_n3000.npz`, made with `scripts/mujoco.py data`).
 
 Accuracy %, analytic / MuJoCo:
 

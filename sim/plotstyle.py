@@ -6,14 +6,8 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-# Fixed colour per ripeness class (colour follows the class, never its order in a plot).
-CLASS_COLORS = {"unripe": "#2a78d6", "ripe": "#eb6834", "overripe": "#1baf7a"}
 FINGER_COLORS = {"left": "#2a78d6", "right": "#eb6834"}
-INK = "#0b0b0b"
-MUTED = "#52514e"
-GRID = "#e4e3df"
-ALERT = "#c0392b"          # reserved for limits / thresholds
-SURFACE = "#fcfcfb"
+INK, MUTED, GRID, SURFACE = "#0b0b0b", "#52514e", "#e4e3df", "#fcfcfb"
 
 
 def apply_style() -> None:
@@ -27,7 +21,3 @@ def apply_style() -> None:
         "axes.grid": True, "grid.color": GRID, "grid.linewidth": 0.8, "axes.axisbelow": True,
         "lines.linewidth": 2.0, "legend.frameon": False,
     })
-
-
-def class_color(name: str, i: int = 0) -> str:
-    return CLASS_COLORS.get(name, ["#2a78d6", "#eb6834", "#1baf7a"][i % 3])

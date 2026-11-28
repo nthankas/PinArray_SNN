@@ -1,14 +1,7 @@
-"""Inputs and targets for the learned models, built from the grasp dataset.
-
-    LSTM input  [N, T, 51]   float32  pin readings zeroed on the start of the recording and
-                                      scaled, then finger travel since the start, scaled
-    SNN input   [N, T, 102]  uint8    delta spikes from encoding.delta (ON 0-50, OFF 51-101)
-    target      [N]          float32  log firmness, standardised on the train split
-    cuts        [N, F]       int64    time index at which each travel fraction is reached
-
-Both inputs are causal: the value at time t depends only on samples up to t, so a
-model read out at cuts[:, f] has seen exactly what the physics baseline sees at
-that travel fraction.
+"""Inputs and targets for the learned models: LSTM input [N, T, 51] (readings zeroed on the start of
+the recording and scaled, travel since the start), SNN input [N, T, 102] (delta spikes), log
+firmness, and the cut index of each travel fraction. Both inputs are causal, so a model read out
+at a cut has seen exactly what the physics baseline sees at that travel fraction.
 """
 from __future__ import annotations
 
