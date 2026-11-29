@@ -42,6 +42,8 @@ def lstm_inputs(data: dict, cfg: dict) -> np.ndarray:
 
 
 def snn_inputs(data: dict, cfg: dict) -> np.ndarray:
+    if cfg["models"]["snn"].get("input") == "readings":         # no spike encoder: the first layer gets the LSTM's input
+        return lstm_inputs(data, cfg)
     X, lengths = detrended(data["X"], cfg), data["lengths"]
     if cfg["encoding"].get("travel_step_mm"):
         step = travel_steps(data["X"], lengths, cfg)

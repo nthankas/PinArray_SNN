@@ -21,7 +21,7 @@ def load_model(kind: str, weights, n_pins: int, device: str):
     pool = "attention" if "score.weight" in state else "mean"
     if kind == "snn":
         model = PinSNN(n_pins, state["fc1.weight"].shape[0], pool, "adlif" if "adapt_rho" in state else "lif",
-                       "fc1.bias" in state)
+                       "fc1.bias" in state, channels=state["fc1.weight"].shape[1])
     else:
         model = PinLSTM(n_pins, state["lstm.weight_hh_l0"].shape[1], state["lstm.weight_ih_l0"].shape[1], pool)
     model.load_state_dict(state)
@@ -80,7 +80,7 @@ train_step = neuron_step        # scripts/train.py --compile replaces it; evalua
 
 class PinSNN(nn.Module):
     """Leaky integrate-and-fire network trained with a surrogate gradient: per pin (shared weights)
-    4 spike inputs -> LIF layer -> recurrent LIF layer; the pooled layer-2 spikes -> LIF layer ->
+    4 spike inputs (or, channels=2, its reading and the travel as input current) -> LIF layer -> recurrent LIF layer; the pooled layer-2 spikes -> LIF layer ->
     a leaky integrator without threshold, whose potential is the output.
 
     The neuron is written out because snntorch.Leaky at every step was several times slower;
@@ -93,7 +93,7 @@ class PinSNN(nn.Module):
     """
 
     def __init__(self, n_pins: int, hidden: int, pool: str = "mean", neuron: str = "lif", bias: bool = True,
-                 beta_range=(0.8, 0.995), slope: float = 10.0):
+                 beta_range=(0.8, 0.995), slope: float = 10.0, channels: int = 4):
         super().__init__()
         self.n_pins, self.hidden, self.slope = n_pins, hidden, slope
         self.record = False
@@ -101,7 +101,7 @@ class PinSNN(nn.Module):
         def beta():
             return nn.Parameter(torch.empty(hidden).uniform_(*beta_range))
 
-        self.fc1, self.beta1 = nn.Linear(4, hidden, bias=bias), beta()
+        self.fc1, self.beta1 = nn.Linear(channels, hidden, bias=bias), beta()
         self.fc2, self.rec2 = nn.Linear(hidden, hidden, bias=bias), nn.Linear(hidden, hidden, bias=False)
         self.beta2 = beta()
         self.fc3, self.beta3 = nn.Linear(hidden, hidden, bias=bias), beta()
@@ -116,9 +116,9 @@ class PinSNN(nn.Module):
             self.adapt_b = nn.Parameter(torch.empty(3, hidden).uniform_(0.0, 2.0))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        x = pin_view(x.float(), self.n_pins)                       # [B, T, P, 4]
-        b, t, p, _ = x.shape
-        x = x.reshape(b, t, p * 4).transpose(0, 1).reshape(t, b * p, 4)
+        x = pin_view(x.float(), self.n_pins)                       # [B, T, P, 4], or 2 for readings
+        b, t, p, c = x.shape
+        x = x.transpose(0, 1).reshape(t, b * p, c)
         betas = [beta.clamp(0, 1) for beta in (self.beta1, self.beta2, self.beta3)]
         rho = gain_m = gain_s = x.new_zeros(3, 1)                  # lif: no adaptation, w stays 0
         if self.adaptive:

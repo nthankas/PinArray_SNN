@@ -184,7 +184,8 @@ def train_and_evaluate(kind: str, data: dict, cfg: dict, device: str, log=print)
     cuts = torch.as_tensor(cut_table(data, fractions, None if kind == "lstm" else cfg), device=device)
 
     if kind == "snn":
-        model = PinSNN(n_pins, hp["hidden"], pool=hp["pool"], neuron=hp["neuron"], bias=hp["bias"]).to(device)
+        model = PinSNN(n_pins, hp["hidden"], pool=hp["pool"], neuron=hp["neuron"], bias=hp["bias"],
+                       channels=2 * x.shape[2] // (n_pins + 1)).to(device)
         if hp["init_rate"]:
             match_initial_rates(model, x[torch.as_tensor(data["train_idx"][:32], device=device)], hp["init_rate"], log)
     else:

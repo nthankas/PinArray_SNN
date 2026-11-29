@@ -171,5 +171,6 @@ models:
     pool: attention
     neuron: adlif             # "lif", or "adlif" = with a slow adaptation variable (see models/nets.py)
     bias: false               # false: no constant input to the spiking layers. true: PyTorch's usual biases
+    # input: readings         # optional: no delta encoder, the LSTM's input is the first layer's input current
     init_rate: 0.05           # scale the starting weights until each layer fires about this many times per
                               #   time step. Needs bias: false. null = PyTorch's default starting weights
