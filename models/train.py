@@ -146,13 +146,14 @@ def fit(model: nn.Module, x: torch.Tensor, y: torch.Tensor, cuts: torch.Tensor, 
         for i in range(0, len(order), m["batch_size"]):
             idx = order[i:i + m["batch_size"]]
             perm = perms[torch.randint(len(perms), (1,), device=x.device, generator=gen).item()]
-            loss = loss_fn(model(permute_pins(x[idx], perm, model.n_pins)).gather(1, cuts[idx]), y[idx])
             opt.zero_grad()
-            loss.backward()
+            for part in idx.chunk(m.get("batch_parts", 1)):     # in parts the gradients add up to the whole batch's,
+                loss = loss_fn(model(permute_pins(x[part], perm, model.n_pins)).gather(1, cuts[part]), y[part])
+                (loss * len(part) / len(idx)).backward()        #   with less GPU memory in use at a time
+                total += loss.item() * len(part)
             nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             opt.step()
             sched.step()
-            total += loss.item() * len(idx)
         val = loss_fn(predict(model, x[val_idx], cuts[val_idx], m["batch_size"]), y[val_idx]).item()
         history.append({"epoch": epoch + 1, "train": total / len(order), "val": val})
         if val < best["val"]:
