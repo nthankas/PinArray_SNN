@@ -43,7 +43,8 @@ def dead_pin_readings(X: np.ndarray, sensor_only: np.ndarray, dead: np.ndarray) 
 class Evaluator:
     """Scores the three methods on altered test readings of the dataset both runs were trained on."""
 
-    def __init__(self, snn_run: dict, lstm_run: dict, device: str, batch: int = 48):
+    def __init__(self, snn_run: dict, lstm_run: dict, device: str, batch: int = 12):
+        # batch 12: at 48 the LSTM needed about 7.8 GB of GPU memory on the longest grasps (0.5 mm/s test sets)
         cfg = self.cfg = snn_run["config"]
         self.device, self.batch = device, batch
         if ({k: v for k, v in cfg.items() if k != "models"} != {k: v for k, v in lstm_run["config"].items() if k != "models"}
