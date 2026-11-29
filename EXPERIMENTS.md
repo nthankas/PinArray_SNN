@@ -579,5 +579,6 @@ below; the LSTM tolerates 6 bits.
 - 2026-11-28: new optional settings (`models.train_noise_factor`, `train_drift_factor`,
   `detrend_samples`, `closing.slow_speed_range_mm_s`). Unset, nothing changes.
 - 2026-11-28: the SNN's neuron update is one function (`models.nets.neuron_step`), and `scripts/train.py --compile`
-  compiles it: a training step is 1.6x faster with the same outputs (gradients agree to 3e-9 relative). Off by
-  default. The stored results of mujoco_rigid_43kpa reproduce to 2.4e-7.
+  compiles it for the training steps: a step is 1.6x faster, with the same outputs on a test batch (gradients agree
+  to 3e-9 relative). Evaluation always runs the uncompiled function: over a whole test split the compiled one can
+  flip a spike. Off by default. The stored results of mujoco_rigid_43kpa reproduce to 2.4e-7.

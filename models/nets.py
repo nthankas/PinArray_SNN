@@ -68,11 +68,14 @@ class _Spike(torch.autograd.Function):
 def neuron_step(m, s, w, current, beta, rho, gain_m, gain_s, slope: float):
     """One time step of a layer: (potential, spike, adaptation) from the previous ones and the input current.
     w is subtracted scaled by the leak (1 - beta): a steady input I then settles at I / ((1 - beta)(1 + a))
-    instead of I / (1 - beta), at most halved, as in the paper. scripts/train.py --compile compiles this function."""
+    instead of I / (1 - beta), at most halved, as in the paper."""
     m = beta * m + current - s.detach()
     m = m - (1 - beta) * w
     s = _Spike.apply(m - 1.0, slope)
     return m, s, rho * w + gain_m * m + gain_s * s
+
+
+train_step = neuron_step        # scripts/train.py --compile replaces it; evaluation always runs neuron_step itself
 
 
 class PinSNN(nn.Module):
@@ -129,11 +132,12 @@ class PinSNN(nn.Module):
             product; only the recurrent input is computed step by step. unbind, not currents[step]: indexing in
             the loop makes the backward pass build a full-size array of zeros at every step."""
             m = s = w = currents.new_zeros(currents.shape[1:])         # potential, last spike, adaptation
+            step = train_step if self.training else neuron_step
             ms, ss = [], []
             for current in currents.unbind(0):
                 if rec is not None:
                     current = current + rec(s)
-                m, s, w = neuron_step(m, s, w, current, betas[i], rho[i], gain_m[i], gain_s[i], self.slope)
+                m, s, w = step(m, s, w, current, betas[i], rho[i], gain_m[i], gain_s[i], self.slope)
                 ss.append(s)
                 if potentials:
                     ms.append(m)

@@ -35,14 +35,14 @@ def main() -> None:
     ap.add_argument("--config", default=None, help="config file (default: config.yaml in the project root)")
     ap.add_argument("--sim", default="analytic", choices=("analytic", "mujoco"), help="simulator that makes the data")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
-    ap.add_argument("--compile", action="store_true", help="snn: compile the neuron update (faster training, same results)")
+    ap.add_argument("--compile", action="store_true", help="snn: compile the neuron update for the training steps (faster)")
     args = ap.parse_args()
     if args.compile:
         import triton
         from models import nets
         # RTX 50 with a driver older than CUDA 13: Triton's own ptxas-blackwell builds code the driver crashes on
         os.environ.setdefault("TRITON_PTXAS_BLACKWELL_PATH", str(Path(triton.__file__).parent / "backends/nvidia/bin/ptxas"))
-        nets.neuron_step = torch.compile(nets.neuron_step)
+        nets.train_step = torch.compile(nets.neuron_step)
     cfg, workers = load_config(args.config), 1
     if args.sim == "mujoco":
         from mujoco_sim.config import load_config as load_mujoco_config
