@@ -66,7 +66,6 @@ data/mujoco/                  cached MuJoCo training data
 
 Experiments are named `<two-digit number><optional letter>_<short description>`, e.g.
 `05c_snn_adlif_nobias`; the letter marks variants run together. Result files are not deleted.
-`deprecated/` holds earlier one-off scripts that are no longer maintained.
 
 ## Dataset format
 

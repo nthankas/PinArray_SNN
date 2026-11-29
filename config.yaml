@@ -92,7 +92,7 @@ closing:
 # Sensor
 # -----------------------------------------------------------------------------
 # Values tagged MEASURED come from one single-pin CapSense log (2026-11-09, hand presses,
-# assumed to be full 10 mm strokes; see deprecated/analyze_sensor_log.py). They are rough
+# assumed to be full 10 mm strokes; analysed with deprecated/analyze_sensor_log.py, in git up to 4a68c47). They are rough
 # and should be redone with a proper calibration run.
 sensor:
   sample_rate_hz: 40.0        # MEASURED (~39 Hz, irregular in the log; modelled as regular)
