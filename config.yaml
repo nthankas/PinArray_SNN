@@ -133,6 +133,9 @@ encoding:
                               #   0.25 is one sigma of the smoothed noise. At 1.0 the threshold was coarser than
                               #   the noise and nearly all force spikes were noise spikes; the SNN learned nothing.
   travel_threshold_mm: 0.05   # travel-channel delta threshold
+  # travel_step_mm: 0.05      # optional: the SNN takes one step per this much finger travel (mean reading over
+  # travel_step_max_samples: 4  #   the step) instead of one per sample, at least one step per this many samples;
+                              #   smooth_samples then counts steps (models/data.py travel_steps)
 
 # -----------------------------------------------------------------------------
 # Learned models (LSTM and SNN); see models/

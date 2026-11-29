@@ -181,7 +181,7 @@ def train_and_evaluate(kind: str, data: dict, cfg: dict, device: str, log=print)
     mean, std = float(target[data["train_idx"]].mean()), float(target[data["train_idx"]].std())
     x = torch.as_tensor(inputs, device=device)
     y = torch.as_tensor((target - mean) / std, device=device)
-    cuts = torch.as_tensor(cut_table(data, fractions), device=device)
+    cuts = torch.as_tensor(cut_table(data, fractions, None if kind == "lstm" else cfg), device=device)
 
     if kind == "snn":
         model = PinSNN(n_pins, hp["hidden"], pool=hp["pool"], neuron=hp["neuron"], bias=hp["bias"]).to(device)

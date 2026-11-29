@@ -42,15 +42,50 @@ def lstm_inputs(data: dict, cfg: dict) -> np.ndarray:
 
 
 def snn_inputs(data: dict, cfg: dict) -> np.ndarray:
-    return encode_grasps(detrended(data["X"], cfg), data["lengths"], cfg)
+    X, lengths = detrended(data["X"], cfg), data["lengths"]
+    if cfg["encoding"].get("travel_step_mm"):
+        step = travel_steps(data["X"], lengths, cfg)
+        X, lengths = per_travel_step(X, lengths, step), step[np.arange(len(step)), lengths - 1] + 1
+    return encode_grasps(X, lengths, cfg)
+
+
+def travel_steps(X: np.ndarray, lengths: np.ndarray, cfg: dict) -> np.ndarray:
+    """With encoding.travel_step_mm the SNN takes one step per that much finger travel instead of one per sample,
+    so a grasp looks the same at any closing speed; when the fingers move slower or stand still, one step per
+    encoding.travel_step_max_samples samples. Returns the last step finished by each sample [N, T], so a model
+    read at the step of a cut sample has seen nothing after the cut."""
+    e = cfg["encoding"]
+    d = np.maximum.accumulate(X[..., -1], axis=1)
+    mm = np.floor((d - d[:, :1]) / e["travel_step_mm"] + 1e-4).astype(np.int64)
+    ends = np.ones(mm.shape, dtype=bool)                      # samples that end a step
+    last_mm, last_t = mm[:, 0].copy(), np.zeros(len(mm), dtype=np.int64)
+    for t in range(1, mm.shape[1]):
+        ends[:, t] = (mm[:, t] > last_mm) | (t - last_t >= e["travel_step_max_samples"])
+        last_mm[ends[:, t]], last_t[ends[:, t]] = mm[ends[:, t], t], t
+    return np.cumsum(ends, axis=1) - 1
+
+
+def per_travel_step(X: np.ndarray, lengths: np.ndarray, step: np.ndarray) -> np.ndarray:
+    """X [N, T, C] per step: the mean reading over each step's samples, and the travel at its end. Zero-padded."""
+    out = np.zeros((len(X), int(step[np.arange(len(X)), lengths - 1].max()) + 1, X.shape[2]), dtype=X.dtype)
+    for i, n in enumerate(lengths):
+        end = np.flatnonzero(np.diff(step[i, :n], prepend=-1))                     # the sample that ends each step
+        total = np.cumsum(X[i, :n], axis=0, dtype=np.float64)[end]
+        out[i, :len(end)] = np.diff(total, axis=0, prepend=0.0) / np.diff(end, prepend=-1)[:, None]
+        out[i, :len(end), -1] = X[i, end, -1]
+    return out
 
 
 def log_firmness(data: dict) -> np.ndarray:
     return np.log(data["fruit_k_f_base"]).astype(np.float32)
 
 
-def cut_table(data: dict, fractions) -> np.ndarray:
-    return np.stack([travel_cut_indices(data, f) for f in fractions], axis=1)
+def cut_table(data: dict, fractions, cfg: dict | None = None) -> np.ndarray:
+    """Cut index of each travel fraction [N, F]; with cfg (the SNN's input) in travel steps if those are in use."""
+    cuts = np.stack([travel_cut_indices(data, f) for f in fractions], axis=1)
+    if cfg and cfg["encoding"].get("travel_step_mm"):
+        cuts = np.take_along_axis(travel_steps(data["X"], data["lengths"], cfg), cuts, axis=1)
+    return cuts
 
 
 def pin_view(x: torch.Tensor, n_pins: int) -> torch.Tensor:
