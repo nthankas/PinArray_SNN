@@ -54,16 +54,16 @@ def snn_inputs(data: dict, cfg: dict) -> np.ndarray:
 
 def travel_steps(X: np.ndarray, lengths: np.ndarray, cfg: dict) -> np.ndarray:
     """With encoding.travel_step_mm the SNN takes one step per that much finger travel instead of one per sample,
-    so a grasp looks the same at any closing speed; when the fingers move slower or stand still, one step per
-    encoding.travel_step_max_samples samples. Returns the last step finished by each sample [N, T], so a model
+    so a grasp looks the same at any closing speed; with encoding.travel_step_max_samples also one step per that
+    many samples when the fingers move slower or stand still (without it, no steps while they stand still). Returns the last step finished by each sample [N, T], so a model
     read at the step of a cut sample has seen nothing after the cut."""
     e = cfg["encoding"]
     d = np.maximum.accumulate(X[..., -1], axis=1)
     mm = np.floor((d - d[:, :1]) / e["travel_step_mm"] + 1e-4).astype(np.int64)
-    ends = np.ones(mm.shape, dtype=bool)                      # samples that end a step
+    ends, limit = np.ones(mm.shape, dtype=bool), e.get("travel_step_max_samples") or mm.shape[1]   # ends: samples that end a step
     last_mm, last_t = mm[:, 0].copy(), np.zeros(len(mm), dtype=np.int64)
     for t in range(1, mm.shape[1]):
-        ends[:, t] = (mm[:, t] > last_mm) | (t - last_t >= e["travel_step_max_samples"])
+        ends[:, t] = (mm[:, t] > last_mm) | (t - last_t >= limit)
         last_mm[ends[:, t]], last_t[ends[:, t]] = mm[ends[:, t], t], t
     return np.cumsum(ends, axis=1) - 1
 
