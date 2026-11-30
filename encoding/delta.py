@@ -39,8 +39,8 @@ def smooth_causal(x: np.ndarray, k: int) -> np.ndarray:
     return (out / count[:, None]).astype(x.dtype)
 
 
-def encode_grasps(X: np.ndarray, lengths: np.ndarray, cfg: dict) -> np.ndarray:
-    """Smooth the force channels, then delta-encode all 51 signals -> [N, T, 102]."""
+def smoothed(X: np.ndarray, cfg: dict) -> tuple[np.ndarray, np.ndarray]:
+    """X with the force channels smoothed, and the spike threshold of each of the 51 signals."""
     e = cfg["encoding"]
     k = int(e["smooth_samples"])
     x = X.copy()
@@ -51,4 +51,17 @@ def encode_grasps(X: np.ndarray, lengths: np.ndarray, cfg: dict) -> np.ndarray:
         x[..., :k - 1, :-1] = x[..., k - 1:k, :-1]
     thr = np.full(X.shape[-1], e["force_threshold_sigma"] * cfg["sensor"]["noise_sigma_N"], dtype=np.float32)
     thr[-1] = e["travel_threshold_mm"]
-    return delta_encode(x, thr, lengths)
+    return x, thr
+
+
+def encode_grasps(X: np.ndarray, lengths: np.ndarray, cfg: dict) -> np.ndarray:
+    """Smooth the force channels, then delta-encode all 51 signals -> [N, T, 102]."""
+    return delta_encode(*smoothed(X, cfg), lengths)
+
+
+def change_inputs(X: np.ndarray, lengths: np.ndarray, cfg: dict) -> np.ndarray:
+    """The encoder without its threshold: each signal's change since the last step, in spike thresholds -> [N, T, 51]."""
+    x, thr = smoothed(X, cfg)
+    out = np.diff(x, axis=1, prepend=x[:, :1]) / thr
+    out[np.arange(x.shape[1])[None, :] >= lengths[:, None]] = 0.0
+    return out.astype(np.float32)

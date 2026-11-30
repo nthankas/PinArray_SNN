@@ -9,7 +9,7 @@ import numpy as np
 import torch
 
 from baselines.physics import travel_cut_indices
-from encoding.delta import encode_grasps
+from encoding.delta import change_inputs, encode_grasps
 
 
 def detrended(X: np.ndarray, cfg: dict) -> np.ndarray:
@@ -42,13 +42,14 @@ def lstm_inputs(data: dict, cfg: dict) -> np.ndarray:
 
 
 def snn_inputs(data: dict, cfg: dict) -> np.ndarray:
-    if cfg["models"]["snn"].get("input") == "readings":         # no spike encoder: the first layer gets the LSTM's input
+    mode = cfg["models"]["snn"].get("input")                     # no spikes: the first layer gets an input current,
+    if mode == "readings":                                      #   the LSTM's input or ("changes") the change per step
         return lstm_inputs(data, cfg)
     X, lengths = detrended(data["X"], cfg), data["lengths"]
     if cfg["encoding"].get("travel_step_mm"):
         step = travel_steps(data["X"], lengths, cfg)
         X, lengths = per_travel_step(X, lengths, step), step[np.arange(len(step)), lengths - 1] + 1
-    return encode_grasps(X, lengths, cfg)
+    return (change_inputs if mode == "changes" else encode_grasps)(X, lengths, cfg)
 
 
 def travel_steps(X: np.ndarray, lengths: np.ndarray, cfg: dict) -> np.ndarray:
