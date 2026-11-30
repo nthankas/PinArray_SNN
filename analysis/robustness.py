@@ -16,7 +16,7 @@ import torch
 from analysis.report import save, table
 from analysis.runs import load_pair, run_dataset
 from baselines.physics import classify, estimate_pins, fit_thresholds, fruit_stiffness, stiffness_order, travel_cut_indices
-from models.data import lstm_inputs, snn_inputs
+from models.data import lstm_inputs, snn_inputs, travel_steps
 from models.nets import load_model
 from models.train import predict
 from sim.dataset import ripeness_class, sensor_part
@@ -47,9 +47,9 @@ class Evaluator:
         # batch 12: at 48 the LSTM needed about 7.8 GB of GPU memory on the longest grasps (0.5 mm/s test sets)
         cfg = self.cfg = snn_run["config"]
         self.device, self.batch = device, batch
-        if ({k: v for k, v in cfg.items() if k != "models"} != {k: v for k, v in lstm_run["config"].items() if k != "models"}
-                or lstm_run.get("simulator", "analytic") != snn_run.get("simulator", "analytic")):
-            raise SystemExit("the two experiments were not run on the same data and encoding settings")
+        shared = lambda c: {k: v for k, v in c.items() if k not in ("models", "encoding")}   # the LSTM uses neither
+        if shared(cfg) != shared(lstm_run["config"]) or lstm_run.get("simulator", "analytic") != snn_run.get("simulator", "analytic"):
+            raise SystemExit("the two experiments were not run on the same data settings")
         data = self.data = run_dataset(snn_run)
         self.fractions = cfg["baseline"]["travel_fractions"]
         tr, te = data["train_idx"], data["test_idx"]
@@ -79,13 +79,16 @@ class Evaluator:
         k_base = np.stack([self.stiffness(X, cut[:, j]) for j in F], axis=1)
         out = {"baseline": self.score(k_base, np.stack([classify(k_base[:, j], self.thresholds[j], self.order) for j in F], 1))}
         test = {"X": X, "lengths": lengths}
-        spikes = snn_inputs(test, cfg)
-        for name, x in (("lstm", lstm_inputs(test, cfg)), ("snn", spikes)):
+        spikes, snn_cut, steps = snn_inputs(test, cfg), cut, lengths
+        if cfg["encoding"].get("travel_step_mm"):                 # the SNN's steps are travel steps, not samples
+            step = travel_steps(X, lengths, cfg)
+            snn_cut, steps = np.take_along_axis(step, cut, axis=1), step[np.arange(len(step)), lengths - 1] + 1
+        for name, x, c in (("lstm", lstm_inputs(test, cfg), cut), ("snn", spikes, snn_cut)):
             model, mean, std = self.models[name]
-            k = np.exp(predict(model, torch.as_tensor(x, device=self.device), torch.as_tensor(cut, device=self.device),
+            k = np.exp(predict(model, torch.as_tensor(x, device=self.device), torch.as_tensor(c, device=self.device),
                                self.batch).cpu().numpy() * std + mean)
             out[name] = self.score(k, ripeness_class(cfg, k / cfg["fruit"]["k_f_reference"]))
-        out["snn_input_spikes_per_channel_per_step"] = float(spikes[np.arange(X.shape[1])[None, :] < lengths[:, None]].mean())
+        out["snn_input_spikes_per_channel_per_step"] = float(spikes[np.arange(spikes.shape[1])[None, :] < steps[:, None]].mean())
         return out
 
     def reproduced(self, clean: dict) -> float:
