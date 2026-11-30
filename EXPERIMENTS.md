@@ -9,11 +9,11 @@ from the pin forces, decides earlier, uses less energy and responds faster.
 |---|---|---|
 | A learned model beats the physics baseline early in the squeeze | LSTM 1 to 4 points ahead at 20 to 80% travel in 5 of 5 seeds (01); holds with a less noisy sensor (06) and on MuJoCo data | Supported (LSTM) |
 | Learned models generalise better than the physics inversion | Trained on analytic data, tested on MuJoCo: baseline loses up to 4.4 points, LSTM none (cross-simulator test) | Supported (LSTM, 1 seed) |
-| Deciding earlier allows a gentler grasp | LSTM reaches 88 to 90% with 25 to 33% less peak force than the baseline (01); on MuJoCo 85% with 1.05 N against 1.55 N. The SNN needs about the baseline's force | Supported (LSTM), not for the SNN |
+| Deciding earlier allows a gentler grasp | Robust recipe, 3 seeds: the changes-input SNN reaches 88% with 1.64 N against about 2.4 N for the baseline; the LSTM stops at 86.6%. Earlier recipes: LSTM 25 to 33% less peak force than the baseline (01), SNN no better than the baseline | Supported (SNN on the robust recipe, LSTM before) |
 | The SNN matches the LSTM on accuracy | Robust recipe, changes-input SNN, 5 seeds: 3 to 5.5 points behind up to 40% travel, level from 80% on (+0.3, +1.3). With spike input 2 to 8 behind (mujoco_robust); original recipe 2.2 to 6.8 behind | Late in the grasp only |
 | The SNN matches the physics baseline | Robust recipe, 5 seeds: 3 to 7 points behind on clean test grasps, 5 for the whole grasp. Ahead with more sensor noise and at 17 kPa during the squeeze | Not on clean data |
 | The SNN holds up when the brake is softer | Robust recipe, 3 seeds, 17 kPa: SNN 82.4 at 80% travel, baseline and LSTM 67. In the hold both networks fail (forces relax); read when the fingers stop the SNN keeps 79.9, the LSTM 65.1. Original recipe: as before, SNN best from 40% on | Supported for the squeeze (one simulator) |
-| The SNN uses less energy | About 15x less than the LSTM per step on event-driven hardware (standard 45 nm figures, mujoco_rigid_43kpa models with spike input); no saving on a CPU or GPU. Not recomputed for the changes-input SNN, whose input is analog | Supported for the spike-input SNN, with caveats |
+| The SNN uses less energy | Event-driven hardware, standard 45 nm figures: the changes-input SNN uses 12x less than the LSTM per step and 26x less per grasp (it takes half the steps), 3 seeds; the spike-input SNNs 13 to 15x per step. No saving on a CPU or GPU (dense count) | Supported, with caveats |
 | The SNN decides and responds faster | The K-steps stopping rule is uninformative and GPU timings are not a fair streaming comparison (mujoco_rigid_43kpa) | Not supported |
 | Robust to sensor faults | Robust recipe, 3 seeds: with 2x noise the networks keep 80 to 84% at 80% travel, the baseline 45%; 10 of 50 pins dead cost at most 5 points. Without noise training the SNN fell to 51 to 65% at 2x | Supported for networks trained with noise |
 | Works on a deformable fruit | With the stiffness ratio calibrated (deformcal), robust recipe, 3 seeds: networks within 2 points of the rigid fruit from 80% travel on, baseline 3 to 4.5 behind. Before calibration all fell to 42 to 56% | Supported in simulation after calibration |
@@ -652,8 +652,39 @@ when the fingers stop / whole grasp (after the 1 s hold):
 - Deformable fruit with the calibrated stiffness ratio: the networks are within 2 points of the rigid fruit from
   80% travel on, the baseline 3 to 4.5 behind it.
 
-Not done for the changes-input SNN: energy (its first layer gets 51 analog values per step instead of spikes, so
-the earlier 15x figure does not carry over), latency, and the force needed for a given accuracy.
+Energy by the operation counts of `models/operations.py` and the 45 nm figures of `evaluate.py energy` (scratch
+analysis: that command does not know travel steps or an analog input), test grasps, seeds 0 to 2. The SNN is
+counted event-driven; the changes input as 2 multiply-adds per pin, neuron and step:
+
+| Model | nJ per step | Steps per grasp | uJ per grasp | LSTM / model, per grasp |
+|---|---|---|---|---|
+| LSTM, readings | 3985 | 312 | 1243 | 1 |
+| SNN, time-step spikes | 300 | 312 | 94 | 13 |
+| SNN, travel-step spikes | 271 | 145 | 39 | 32 |
+| SNN, changes per travel step | 324 | 145 | 47 | 26 |
+
+- The analog input is 38 nJ of the changes-input SNN's 324 per step. Stepping by travel halves the steps per
+  grasp. The LSTM was not tried on travel steps.
+- The caveats of the earlier energy entry hold: a convention that flatters SNNs, no saving on a CPU or GPU.
+
+Force needed for a given accuracy (scratch analysis as for mujoco_rigid_43kpa: stop where the firmness estimate
+is z validation standard deviations from every class boundary, else when the fingers stop; seeds 0 to 2).
+Test accuracy % / mean peak force on the fruit [N] / mean stop [% of the squeeze]:
+
+| z | Baseline | LSTM | SNN, changes |
+|---|---|---|---|
+| 0.5 | 80.0 / 1.13 / 26 | 78.5 / 1.07 / 17 | 78.5 / 1.10 / 21 |
+| 0.75 | 83.9 / 1.43 / 42 | 82.8 / 1.27 / 29 | 85.4 / 1.38 / 38 |
+| 1.0 | 85.3 / 1.72 / 56 | 85.6 / 1.51 / 43 | 88.0 / 1.64 / 52 |
+| 1.5 | 86.8 / 2.09 / 73 | 86.4 / 1.88 / 63 | 89.5 / 2.03 / 71 |
+| 2.0 | 87.9 / 2.34 / 84 | 86.6 / 2.18 / 77 | 90.0 / 2.29 / 82 |
+| 3.0 | 88.4 / 2.60 / 94 | 86.6 / 2.58 / 95 | 89.9 / 2.56 / 94 |
+
+- 85%: the SNN needs 1.38 N, the LSTM about 1.5, the baseline 1.72. 88%: the SNN 1.64 N, the baseline about
+  2.4 (30% less force for the SNN); the LSTM does not reach it.
+- With the hold the baseline still ends highest (92.7% for the whole grasp); this rule stops before the hold.
+
+Not done for the changes-input SNN: latency.
 
 ## Code changes that affect comparisons
 
