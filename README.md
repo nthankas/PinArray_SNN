@@ -34,9 +34,9 @@ Run from the project root. Each command has `--help`.
 | Command | What it does |
 |---|---|
 | `python scripts/train.py --name 07_snn --model snn --seeds 0 1 2 [--sim mujoco]` | trains the baseline and a model (`lstm`, `snn`, `lstm_spikes`) per seed into `outputs/experiments/<name>/`; one folder takes one set of settings |
-| `python scripts/evaluate.py compare 03_matched_equal/lstm 05c_snn_adlif_nobias/snn` | accuracy, firmness error and peak force per travel fraction, and the force each method needs for an accuracy |
-| `python scripts/evaluate.py energy 03_matched_equal/lstm 05c_snn_adlif_nobias/snn` | operations and energy per time step (dense and event-driven) |
-| `python scripts/evaluate.py robustness --lstm 03_matched_equal --snn 05c_snn_adlif_nobias` | accuracy with more sensor noise and with dead pins, nothing refitted |
+| `python scripts/evaluate.py compare mujoco_robust_lstm/lstm mujoco_robust_change24/snn` | accuracy, firmness error and peak force per travel fraction, and the force each method needs for an accuracy |
+| `python scripts/evaluate.py energy development/03_matched_equal/lstm development/05c_snn_adlif_nobias/snn` | operations and energy per time step (dense and event-driven); SNNs with time-step spike input only |
+| `python scripts/evaluate.py robustness --lstm mujoco_robust_lstm --snn mujoco_robust_change24` | accuracy with more sensor noise and with dead pins, nothing refitted |
 | `python scripts/evaluate.py cross-sim --lstm <exp> --snn <exp> --data <files, {seed} allowed>` | saved models scored on other simulations of the same test grasps (other brake pressures, deformable fruit) |
 | `python scripts/evaluate.py latency --lstm <exp> --snn <exp>` | when each method's class settles after both fingers touch, and compute time per step |
 | `python scripts/evaluate.py index` | one row per result file |
@@ -60,12 +60,16 @@ outputs/experiments/<name>/   one folder per experiment: <model>_seed<k>.json (r
 outputs/report/               figures and tables of evaluate.py, e.g. accuracy_vs_travel.png,
                               force_vs_accuracy.csv, energy_per_step.png, robustness_noise.png,
                               cross_simulator_<test set>.csv, index.csv; each names its experiments and commit
+outputs/report_change24/      evaluate.py output for the reported pair (mujoco_robust_change24, mujoco_robust_lstm), per seed
+outputs/old/                  evaluate.py output for superseded experiments
 outputs/demo/                 plots and frames of scripts/simulate.py
 data/mujoco/                  cached MuJoCo training data
 ```
 
-Experiments are named `<two-digit number><optional letter>_<short description>`, e.g.
-`05c_snn_adlif_nobias`; the letter marks variants run together. Result files are not deleted.
+Experiments 01 to 06 (analytic simulator, e.g. `05c_snn_adlif_nobias`; a letter marks variants run together)
+are in `outputs/experiments/development/` and are passed as `development/<name>`. The MuJoCo experiments are
+named `mujoco_<setting>`; the reported ones are `mujoco_robust_change24` (SNN), `mujoco_robust_lstm` (LSTM) and
+`mujoco_robust_lstmchange` (LSTM on the SNN's input). Result files are not deleted.
 
 ## Dataset format
 

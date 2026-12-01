@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Evaluate saved experiments; nothing is trained. Figures and tables go to outputs/report/.
 
-    python scripts/evaluate.py compare 03_matched_equal/lstm 05c_snn_adlif_nobias/snn   # or <experiment>: all its models
-    python scripts/evaluate.py energy 03_matched_equal/lstm 05c_snn_adlif_nobias/snn
-    python scripts/evaluate.py robustness --lstm 03_matched_equal --snn 05c_snn_adlif_nobias
-    python scripts/evaluate.py cross-sim --lstm 03_matched_equal --snn 05c_snn_adlif_nobias --data data/a_seed{seed}.npz data/b_seed{seed}.npz
-    python scripts/evaluate.py latency --lstm 03_matched_equal --snn 05c_snn_adlif_nobias
+    python scripts/evaluate.py compare mujoco_robust_lstm/lstm mujoco_robust_change24/snn   # or <experiment>: all its models
+    python scripts/evaluate.py energy development/03_matched_equal/lstm development/05c_snn_adlif_nobias/snn   # SNNs with time-step spike input only
+    python scripts/evaluate.py robustness --lstm mujoco_robust_lstm --snn mujoco_robust_change24
+    python scripts/evaluate.py cross-sim --lstm mujoco_robust_lstm --snn mujoco_robust_change24 --data data/mujoco/test_24kPa_seed{seed}.npz
+    python scripts/evaluate.py latency --lstm development/03_matched_equal --snn development/05c_snn_adlif_nobias
     python scripts/evaluate.py index
-    python scripts/evaluate.py all --lstm 03_matched_equal --snn 05c_snn_adlif_nobias   # compare, energy, robustness, index
+    python scripts/evaluate.py all --lstm development/03_matched_equal --snn development/05c_snn_adlif_nobias   # compare, energy, robustness, index
+
+Experiments 01 to 06 (analytic simulator) are passed as development/<name>.
 """
 from __future__ import annotations
 
