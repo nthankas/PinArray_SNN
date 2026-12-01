@@ -166,7 +166,7 @@ def fit(model: nn.Module, x: torch.Tensor, y: torch.Tensor, cuts: torch.Tensor, 
 
 
 def train_and_evaluate(kind: str, data: dict, cfg: dict, device: str, log=print):
-    """Train and score "lstm" (readings), "snn" (delta spikes) or "lstm_spikes" (the LSTM on the spikes, to show
+    """Train and score "lstm" (readings), "snn" (delta spikes) or "lstm_spikes" (the LSTM on the SNN input, to show
     what the encoding alone loses). Returns (model, target mean, target std, info)."""
     hp = cfg["models"]["snn" if kind == "snn" else "lstm"]
     fractions = cfg["baseline"]["travel_fractions"]
@@ -189,7 +189,7 @@ def train_and_evaluate(kind: str, data: dict, cfg: dict, device: str, log=print)
         if hp["init_rate"]:
             match_initial_rates(model, x[torch.as_tensor(data["train_idx"][:32], device=device)], hp["init_rate"], log)
     else:
-        model = PinLSTM(n_pins, hp["hidden"], channels=2 if kind == "lstm" else 4, pool=hp["pool"]).to(device)
+        model = PinLSTM(n_pins, hp["hidden"], channels=2 * x.shape[2] // (n_pins + 1), pool=hp["pool"]).to(device)
     n_params = sum(p.numel() for p in model.parameters())
     log(f"{kind.upper()} on {device}: {n_params} parameters, {hp['epochs']} epochs, "
         f"{len(data['train_idx'])} train grasps")
