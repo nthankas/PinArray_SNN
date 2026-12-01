@@ -782,7 +782,9 @@ of the hold; paired differences when the fingers stop (seeds where the SNN is ah
 |---|---|---|---|---|---|---|
 | as trained | 89.2 / 90.5 / 93.1 | 88.6 / 88.1 / 89.6 | 86.4 / 87.2 / 89.7 | 89.6 / 90.9 / 93.2 | -0.8 (1 of 5) | -3.7 (0 of 5) |
 | brake 11 kPa | 33.4 / 33.4 / 33.3 | 32.5 / 32.4 / 32.4 | 33.6 / 32.5 / 32.4 | 32.3 / 32.7 / 32.4 | +0.1 | -0.2 |
+| brake 14 kPa | 46.1 / 42.4 / 52.0 | 48.8 / 46.3 / 32.8 | 57.8 / 56.9 / 46.3 | 52.5 / 51.7 / 43.1 | +10.6 (5 of 5) | +5.2 (5 of 5) |
 | brake 17 kPa | 66.1 / 62.6 / 76.2 | 68.3 / 65.5 / 44.4 | 82.7 / 82.9 / 68.6 | 77.2 / 75.2 / 60.0 | +17.5 (5 of 5) | +7.8 (4 of 5) |
+| brake 20 kPa | 77.2 / 76.3 / 83.1 | 81.5 / 81.0 / 55.1 | 85.2 / 87.3 / 83.9 | 84.3 / 85.6 / 77.8 | +6.3 (5 of 5) | +1.6 (4 of 5) |
 | brake 24 kPa | 84.2 / 86.2 / 88.9 | 88.8 / 88.9 / 66.8 | 86.8 / 87.6 / 88.4 | 88.0 / 89.1 / 88.7 | -1.3 (2 of 5) | -1.5 (1 of 5) |
 | brake 31 kPa | 88.3 / 90.7 / 92.4 | 89.6 / 90.0 / 87.7 | 87.2 / 87.5 / 89.9 | 89.6 / 90.5 / 92.0 | -2.5 (0 of 5) | -3.1 (0 of 5) |
 | brake 37 kPa | 88.7 / 91.5 / 93.5 | 89.6 / 89.8 / 91.2 | 87.2 / 87.6 / 89.9 | 90.0 / 90.9 / 92.8 | -2.2 (0 of 5) | -3.3 (0 of 5) |
@@ -804,8 +806,8 @@ of the hold; paired differences when the fingers stop (seeds where the SNN is ah
 - Most of the SNN's robustness to sample rate and to 2 mm/s comes from its input, not from spiking: the LSTM on
   that input is ahead of the SNN there by 5 to 6 points (20 Hz, 30 Hz, 2 mm/s) and ahead of the usual LSTM by 10
   to 31.
-- The SNN is ahead of the LSTM on its input only at 17 kPa (+7.8, 4 of 5 seeds; best of the four methods) and
-  with the softer pin spring (+2.8, 3 of 5).
+- The SNN is ahead of the LSTM on its input only at 14 to 20 kPa (14 and 20 kPa added 2026-12-01: +5.2, +7.8 and
+  +1.6; best of the four methods at all three) and with the softer pin spring (+2.8, 3 of 5).
 - The travel-step input also removes the LSTM's failure in the hold at 24 kPa (88.7 at the end of the hold
   against 66.8), not at 17 kPa.
 - Outside the trained speeds (0.5 to 2 mm/s) the SNN fails first: 44 to 50% at 3 and 4 mm/s, both LSTMs 64 to
