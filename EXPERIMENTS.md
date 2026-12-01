@@ -724,7 +724,8 @@ the paired SNN - LSTM difference when the fingers stop (seeds where the SNN is a
 - At 2 mm/s the SNN is 6.1 ahead when the fingers stop (3 of 5 seeds) with batch 24, 12.5 (5 of 5) with batch 48.
 - The LSTM is ahead on every seed with more noise (3.6 to 7.2 points), the softer pin spring (4.0) and the
   deformable fruit (5.6), and by 1 to 2.5 points on the sets close to the training conditions.
-- The baseline is the most accurate method on every set except 17 kPa, the softer pin spring and more noise.
+- For the whole grasp the baseline is the most accurate method on every set except the softer pin spring, the
+  deformable fruit and more noise (the LSTM there). When the fingers stop it is also behind at 24 and 17 kPa.
 - The batch-48 pair on the same 5 seeds, SNN - LSTM when the fingers stop: 17 kPa +16.7 (5 of 5), 20 Hz +29.3
   (5 of 5), 2 mm/s +12.5 (5 of 5), noise 2x -3.4 (0 of 5), pin spring 0.4 -4.7 (1 of 5).
 - Energy as above for the batch-24 models, seeds 0 to 2: LSTM 3985 nJ per step and 1243 uJ per grasp, SNN 331
