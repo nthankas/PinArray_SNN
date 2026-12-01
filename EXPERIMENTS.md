@@ -25,7 +25,7 @@ analytic simulator), the real sensor's calibration, rubber tip caps, a moving fr
 
 ## How the log works
 
-One entry per experiment, newest last. An experiment is one set of settings run over
+One entry per experiment: the current one first, then the earlier ones, oldest first. An experiment is one set of settings run over
 several seeds with `scripts/train.py --name <name>`. Its files are in
 `outputs/experiments/<name>/` (not in git; the numbers that matter are copied here).
 Experiments 01 to 06 (analytic simulator) are in `outputs/experiments/development/`; pass them to
@@ -73,7 +73,283 @@ plain neurons with biases.
 All runs so far record commit 7e6568f with uncommitted changes; those changes were
 committed afterwards as 43ae493.
 
-## 01_lstm_5cuts_equal (2026-11-18)
+## Current results: mujoco_robust and the SNN's input (2026-11-28 to 12-01)
+
+The reported results are the batch-24 runs, 5 seeds each: `mujoco_robust_change24` (SNN), `mujoco_robust_lstm` (LSTM)
+and `mujoco_robust_lstmchange` (LSTM on the SNN's input). Their tables are in the three subsections headed "Reported".
+
+### Setting, and accuracy through the grasp for every run
+
+Question: with the fixes for speed, drift and noise trained in, how do the three methods compare, and what
+should the SNN's input be? Robust recipe, MuJoCo rigid fruit at 43 kPa: closing speed drawn from 0.5 to 2 mm/s
+per grasp, train and val noise x U(1, 2.5) and drift x U(0, 6), inputs detrended on the first 80 samples; test
+grasps clean, mixed speeds. 3000 grasps per seed (450 test: one grasp is 0.22 points, one seed about +-2).
+All models 150 epochs, batch 48, lr 0.001, about 22k weights; the LSTM's batch runs as two halves
+(`batch_parts: 2`, the same gradients) to fit the GPU. Configs are scratch copies of `config.yaml` with the
+settings below; each result file holds its full config.
+
+Test accuracy %, at 5 / 20 / 40 / 80% travel / whole grasp:
+
+| Method | Experiment | Seeds | Accuracy | min per seed |
+|---|---|---|---|---|
+| Physics baseline | (stored with every run) | 5 | 75.2 / 79.5 / 83.6 / 89.2 / 93.1 | |
+| LSTM, readings | mujoco_robust_lstm48 | 5 | 73.7 / 77.7 / 83.7 / 85.8 / 86.9 | 18 |
+| LSTM, readings, batch 24 | mujoco_robust_lstm | 5 | 74.8 / 80.2 / 86.6 / 88.6 / 89.6 | 13 |
+| LSTM, time-step spikes | mujoco_robust_lstm48 (`lstm_spikes`) | 3 | 66.4 / 70.7 / 77.9 / 77.3 / 81.6 | 16 |
+| SNN, time-step spikes | mujoco_robust | 3 | 65.5 / 69.9 / 75.1 / 77.4 / 84.0 | 122 |
+| SNN, travel-step spikes | mujoco_robust_travel | 5 | 67.2 / 72.4 / 79.1 / 84.1 / 87.5 | 52 |
+| SNN, changes per travel step | mujoco_robust_change | 5 | 68.2 / 74.4 / 80.7 / 86.1 / 88.2 | 45 |
+| SNN, changes per travel step, batch 24 | mujoco_robust_change24 | 5 | 68.4 / 73.6 / 80.3 / 86.4 / 89.7 | 98 |
+| SNN, readings as current, lr 0.001 | mujoco_robust_direct | 1 | 51.1 / 55.6 / 60.2 / 69.3 / 74.0 | 107 |
+| SNN, readings as current, lr 0.0003 | mujoco_robust_directlr | 1 | 52.0 / 58.7 / 63.6 / 71.1 / 77.3 | 110 |
+| SNN, changes, no steps in the hold | mujoco_robust_clock | 1 | 63.3 / 68.4 / 75.3 / 86.9 / 84.7 | 42 |
+
+The SNN inputs, all with the same network and training settings:
+- Time-step spikes: the delta encoder of the earlier experiments (16-sample smoothing, one step per sample).
+- Travel-step spikes (`encoding.travel_step_mm: 0.05`, `travel_step_max_samples: 4`, `smooth_samples: 8`,
+  `travel_threshold_mm: 0.02`): one step per 0.05 mm of finger travel (mean reading per step), at least one per
+  4 samples. The squeeze is 40 steps at any speed and sequences are about half as long.
+- Changes (`models.snn.input: changes`, on travel steps): each signal's change since the last step, in spike
+  thresholds, as input current; the encoder without its threshold. No spikes at the input.
+- Readings as current (`input: readings`): the LSTM's input. Training collapsed at both learning rates (train loss
+  0.37 -> 0.61 after epoch 20 to 26 and flat at 0.47 from there). Seed 0 repeated for 32 epochs with diagnostics on 24
+  validation grasps (scratch, 2026-11-30): layer 1 does not saturate (its input current and rate, 0.04 spikes per
+  step, stay flat; no neuron fires on more than half the steps). The gradient norm before clipping is 70 to 750
+  per epoch (median; up to 3500, clip 1.0). From epoch 28 to 30 the predictions lose their relation to the target
+  (correlation +0.71 to about 0, spread a quarter) and by epoch 32 the layer-3 neurons that never fire go from 20
+  to 41%. So: unstable training that ends with part of layer 3 dead, not input saturation. The changes-input SNN
+  has gradient norms of the same size in its first 8 epochs (25 to 240 against 30 to 270), so large gradients do
+  not set this input apart; what makes it unstable is not established.
+
+Findings:
+- The headline SNN was picked by validation loss on seed 0, before looking at test accuracy: changes 0.2057,
+  travel-step spikes 0.2371, time-step spikes 0.2381, readings 0.310.
+- The SNN's gap to the LSTM was its input code: on the same time-step spikes the LSTM is no better than the SNN.
+- Changes-input SNN against the LSTM, 5 seeds paired: 5.5 points behind at 5% travel, 3 behind at 20 and 40%,
+  level at 80% (+0.3), +1.3 for the whole grasp (3 seeds ahead, 2 behind). Seed sd 2 to 4 points for the SNN.
+- Neither network beats the baseline on these clean test grasps; it is 5 to 6 points ahead for the whole grasp.
+- Batch 24 (twice the updates), 5 seeds: the LSTM gains 1.1 to 2.9 points at every cut (every seed from 20%
+  travel on); the SNN gains 1.5 for the whole grasp and nothing before it (-0.8 to +0.3). Mean validation loss
+  LSTM 0.174 against 0.184, SNN 0.214 against 0.216. See "Batch 24 for both networks" below.
+- The stored baseline scores use thresholds fitted on the training grasps as generated (the test noise level), not on
+  the noisier grasps the networks train on (checked 2026-11-30: refitting reproduces the stored scores on all 5
+  seeds; fitted on the noisier grasps the baseline would lose 1 to 2 points on average). The baseline has no handicap.
+
+### Batch 48, seeds 0 to 2: shifted test sets and more noise (superseded by the batch-24 table below)
+
+Shifted test sets and more noise, seeds 0 to 2, nothing refitted (`evaluate.py cross-sim` and `robustness`;
+changes-input SNN and mujoco_robust_lstm48). The shifted sets close at 1 mm/s. Accuracy % at 20 / 80% travel /
+when the fingers stop / whole grasp (after the 1 s hold):
+
+| Test set | Baseline | LSTM | SNN |
+|---|---|---|---|
+| as trained | 79.5 / 88.6 / 89.9 / 92.7 | 77.8 / 86.1 / 86.5 / 86.6 | 75.3 / 87.9 / 89.9 / 90.0 |
+| 43 kPa, 1 mm/s | 82.4 / 88.1 / 91.0 / 93.6 | 81.5 / 88.6 / 88.7 / 89.4 | 77.5 / 87.9 / 87.6 / 90.5 |
+| brake 31 kPa | 82.4 / 87.8 / 90.5 / 92.4 | 81.5 / 88.4 / 88.7 / 85.1 | 77.5 / 87.9 / 87.6 / 89.9 |
+| brake 24 kPa | 82.1 / 84.1 / 86.1 / 88.9 | 81.2 / 87.3 / 87.8 / 65.4 | 76.8 / 87.2 / 87.9 / 87.3 |
+| brake 17 kPa | 73.2 / 67.0 / 63.2 / 76.3 | 72.4 / 67.5 / 65.1 / 41.3 | 71.1 / 82.4 / 79.9 / 62.1 |
+| speed 0.5 mm/s | 80.4 / 88.7 / 91.0 / 93.6 | 73.1 / 84.0 / 86.4 / 84.0 | 73.0 / 88.4 / 90.1 / 87.0 |
+| speed 2 mm/s | 77.1 / 88.0 / 91.5 / 92.1 | 67.7 / 71.9 / 70.4 / 81.9 | 68.1 / 84.1 / 85.1 / 87.6 |
+| pin spring 0.4 N/mm | 76.2 / 79.1 / 81.2 / 83.7 | 77.4 / 88.1 / 88.7 / 85.0 | 74.1 / 85.0 / 85.8 / 81.7 |
+| pin spring 0.6 N/mm | 81.9 / 89.3 / 91.7 / 93.3 | 80.8 / 86.4 / 85.3 / 88.1 | 77.6 / 85.6 / 85.6 / 89.7 |
+| drift 0.16 N/s | 82.4 / 88.1 / 91.0 / 93.6 | 81.5 / 88.6 / 88.7 / 89.4 | 77.5 / 88.0 / 87.6 / 90.4 |
+| sensor at 20 Hz | 76.5 / 85.3 / 88.7 / 91.4 | 38.2 / 39.7 / 40.8 / 50.6 | 51.8 / 68.0 / 72.5 / 74.4 |
+| deformable fruit (deformcal) | 73.5 / 83.6 / 88.0 / 90.1 | 74.8 / 88.7 / 89.0 / 88.3 | 71.3 / 87.8 / 87.0 / 88.8 |
+| noise 1.5x | 55.4 / 67.9 / 72.1 / 85.7 | 72.4 / 86.5 / 86.2 / 86.3 | 69.0 / 84.3 / 85.6 / 87.6 |
+| noise 2x | 41.0 / 45.4 / 47.3 / 71.4 | 65.0 / 83.1 / 84.4 / 84.1 | 63.0 / 79.6 / 80.9 / 84.7 |
+| noise 3x | 35.6 / 35.8 / 36.3 / 53.4 | 54.1 / 73.0 / 76.0 / 74.1 | 51.2 / 68.4 / 71.2 / 76.5 |
+
+- The "fingers stop" column is a scratch analysis (travel fraction 0.999; the baseline gets thresholds for that
+  point, fitted on the training grasps like its others). The other columns are `evaluate.py` output.
+- Drift no longer matters to any method, and a slower closing speed costs the networks 0 to 8 points. The recipe
+  fixed what it was made for, except the sample rate: at 20 Hz the LSTM is at chance and the SNN loses 16 to 26
+  points.
+- Softer brake: the SNN is the most accurate method during the squeeze at 17 kPa (82.4 at 80% travel against 67
+  for both others) and level with the LSTM at 24 kPa. In the hold the pin forces relax at low pressure (the 8
+  most loaded pins lose 1.1 to 1.25 thresholds at 17 kPa and gain 0.9 to 1.0 at 43 kPa, seeds 0 to 2), and both networks read that
+  as a softer fruit: the SNN falls to 62.1 in the last half second, the LSTM to 41.3 from the start of the hold.
+  Read when the fingers stop, the SNN keeps 79.9 at 17 kPa (LSTM 65.1, baseline 63.2) for nothing on the
+  training conditions (89.9 against 90.0). That is the read-out to use for the networks.
+- An SNN trained without steps in the hold (mujoco_robust_clock, seed 0) keeps 82.2 at 17 kPa for the whole
+  grasp but is 6 points worse at 20% travel on the training conditions; one seed, not continued.
+- Faster closing (2 mm/s): SNN 84.1 at 80% travel, LSTM 71.9.
+- More noise: the baseline, with its noise setting unchanged, falls to 45% at 80% travel with 2x noise and
+  needs the hold to recover to 71%; the networks, trained with up to 2.5x, keep 80 to 84%. The LSTM is 2 to 5
+  points ahead of the SNN during the squeeze, the SNN 0.6 to 2.4 ahead for the whole grasp.
+- Softer pin spring: the LSTM is best (88.1 at 80% travel, SNN 85.0, baseline 79.1).
+- Dead pins: with 10 of 50 dead the baseline loses at most 2.2 points, the LSTM 4.6, the SNN 3.2.
+- Deformable fruit with the calibrated stiffness ratio: the networks are within 2 points of the rigid fruit from
+  80% travel on, the baseline 3 to 4.5 behind it.
+
+### Batch 48, seeds 0 to 2: energy (superseded by the batch-24 numbers below)
+
+Energy by the operation counts of `models/operations.py` and the 45 nm figures of `evaluate.py energy` (scratch
+analysis: that command does not know travel steps or an analog input), test grasps, seeds 0 to 2. The SNN is
+counted event-driven; the changes input as 2 multiply-adds per pin, neuron and step:
+
+| Model | nJ per step | Steps per grasp | uJ per grasp | LSTM / model, per grasp |
+|---|---|---|---|---|
+| LSTM, readings | 3985 | 312 | 1243 | 1 |
+| SNN, time-step spikes | 300 | 312 | 94 | 13 |
+| SNN, travel-step spikes | 271 | 145 | 39 | 32 |
+| SNN, changes per travel step | 324 | 145 | 47 | 26 |
+
+- The analog input is 38 nJ of the changes-input SNN's 324 per step. Stepping by travel halves the steps per
+  grasp. The LSTM was not tried on travel steps.
+- The caveats of the earlier energy entry hold: a convention that flatters SNNs, no saving on a CPU or GPU.
+
+### Batch 48, seeds 0 to 2: force needed for a given accuracy (superseded by the batch-24 numbers below)
+
+Force needed for a given accuracy (scratch analysis as for mujoco_rigid_43kpa: stop where the firmness estimate
+is z validation standard deviations from every class boundary, else when the fingers stop; seeds 0 to 2).
+Test accuracy % / mean peak force on the fruit [N] / mean stop [% of the squeeze]:
+
+| z | Baseline | LSTM | SNN, changes |
+|---|---|---|---|
+| 0.5 | 80.0 / 1.13 / 26 | 78.5 / 1.07 / 17 | 78.5 / 1.10 / 21 |
+| 0.75 | 83.9 / 1.43 / 42 | 82.8 / 1.27 / 29 | 85.4 / 1.38 / 38 |
+| 1.0 | 85.3 / 1.72 / 56 | 85.6 / 1.51 / 43 | 88.0 / 1.64 / 52 |
+| 1.5 | 86.8 / 2.09 / 73 | 86.4 / 1.88 / 63 | 89.5 / 2.03 / 71 |
+| 2.0 | 87.9 / 2.34 / 84 | 86.6 / 2.18 / 77 | 90.0 / 2.29 / 82 |
+| 3.0 | 88.4 / 2.60 / 94 | 86.6 / 2.58 / 95 | 89.9 / 2.56 / 94 |
+
+- 85%: the SNN needs 1.38 N, the LSTM about 1.5, the baseline 1.72. 88%: the SNN 1.64 N, the baseline about
+  2.4 (30% less force for the SNN); the LSTM does not reach it.
+- With the hold the baseline still ends highest (92.7% for the whole grasp); this rule stops before the hold.
+
+### Reported: batch 24 for both networks, shifted test sets, force, energy, dead pins (2026-11-30 to 12-01)
+
+Batch 24 for both networks (mujoco_robust_change24 and mujoco_robust_lstm, 2026-11-30). Paired over 5 seeds the
+SNN is 6.4, 6.6 and 6.4 points behind the LSTM at 5, 20 and 40% travel (behind on every seed), 2.3 behind at 80%
+(every seed) and level for the whole grasp (+0.2; 3 seeds ahead, 2 behind). With batch 48 it was level from 80%
+on. Shifted test sets and more noise as above, seeds 0 to 4 (the test sets of seeds 3 and 4 simulated 2026-11-30;
+the deformable fruit seeds 0 to 2 only). Accuracy % at 20 / 80% travel / when the fingers stop / whole grasp, and
+the paired SNN - LSTM difference when the fingers stop (seeds where the SNN is ahead):
+
+| Test set | Baseline | LSTM | SNN | SNN - LSTM |
+|---|---|---|---|---|
+| as trained | 79.5 / 89.2 / 90.5 / 93.1 | 80.2 / 88.6 / 88.1 / 89.6 | 73.6 / 86.4 / 87.2 / 89.7 | -0.8 (1 of 5) |
+| 43 kPa, 1 mm/s | 82.1 / 88.7 / 91.5 / 93.6 | 82.4 / 89.6 / 89.8 / 91.2 | 77.1 / 87.2 / 87.6 / 90.0 | -2.2 (0 of 5) |
+| brake 31 kPa | 82.1 / 88.3 / 90.7 / 92.4 | 82.5 / 89.6 / 90.0 / 87.7 | 77.1 / 87.2 / 87.5 / 89.9 | -2.5 (0 of 5) |
+| brake 24 kPa | 81.8 / 84.2 / 86.2 / 88.9 | 82.4 / 88.8 / 88.9 / 66.8 | 76.5 / 86.8 / 87.6 / 88.4 | -1.3 (2 of 5) |
+| brake 17 kPa | 72.1 / 66.1 / 62.6 / 76.2 | 72.1 / 68.3 / 65.5 / 44.4 | 71.6 / 82.7 / 82.9 / 68.6 | +17.5 (5 of 5) |
+| speed 0.5 mm/s | 81.1 / 88.8 / 90.9 / 93.2 | 78.2 / 87.3 / 87.9 / 86.8 | 73.2 / 86.9 / 89.0 / 87.5 | +1.1 (4 of 5) |
+| speed 2 mm/s | 76.7 / 87.7 / 90.4 / 92.3 | 71.0 / 77.6 / 76.5 / 82.2 | 66.0 / 79.9 / 82.6 / 86.2 | +6.1 (3 of 5) |
+| pin spring 0.4 N/mm | 74.6 / 78.2 / 81.0 / 83.5 | 77.3 / 88.8 / 90.0 / 87.7 | 72.8 / 85.4 / 85.9 / 82.1 | -4.0 (0 of 5) |
+| pin spring 0.6 N/mm | 82.3 / 90.0 / 91.7 / 92.9 | 81.7 / 86.7 / 85.2 / 88.8 | 76.7 / 84.6 / 84.0 / 90.3 | -1.2 (1 of 5) |
+| drift 0.16 N/s | 82.1 / 88.6 / 91.5 / 93.6 | 82.4 / 89.6 / 89.8 / 91.2 | 77.2 / 87.2 / 87.5 / 89.9 | -2.3 (0 of 5) |
+| sensor at 20 Hz | 76.2 / 85.9 / 88.1 / 91.9 | 42.6 / 43.0 / 44.0 / 57.4 | 54.2 / 66.6 / 69.6 / 76.1 | +25.6 (5 of 5) |
+| deformable fruit (deformcal), 3 seeds | 73.5 / 83.6 / 88.0 / 90.1 | 75.4 / 90.4 / 91.0 / 91.0 | 70.9 / 85.3 / 85.3 / 87.9 | -5.6 (0 of 3) |
+| noise 1.5x | 57.6 / 68.7 / 73.2 / 86.5 | 74.2 / 87.3 / 88.1 / 88.3 | 66.7 / 83.9 / 84.4 / 86.7 | -3.6 (0 of 5) |
+| noise 2x | 41.2 / 46.4 / 47.7 / 72.1 | 67.9 / 84.7 / 85.9 / 86.7 | 62.2 / 79.2 / 79.5 / 83.8 | -6.4 (0 of 5) |
+| noise 3x | 36.6 / 36.9 / 37.2 / 53.6 | 57.2 / 74.2 / 75.4 / 74.3 | 52.0 / 67.6 / 68.2 / 76.1 | -7.2 (0 of 5) |
+
+- Holds at both batch sizes, on every seed: when the fingers stop the SNN is 17 points ahead of the LSTM at 17 kPa
+  and 26 to 29 ahead at 20 Hz. For the whole grasp at 24 kPa it is 22 ahead (the LSTM fails in the hold).
+- At 2 mm/s the SNN is 6.1 ahead when the fingers stop (3 of 5 seeds) with batch 24, 12.5 (5 of 5) with batch 48.
+- The LSTM is ahead on every seed with more noise (3.6 to 7.2 points), the softer pin spring (4.0) and the
+  deformable fruit (5.6), and by 1 to 2.5 points on the sets close to the training conditions.
+- For the whole grasp the baseline is the most accurate method on every set except the softer pin spring, the
+  deformable fruit and more noise (the LSTM there). When the fingers stop it is also behind at 24 and 17 kPa.
+- The batch-48 pair on the same 5 seeds, SNN - LSTM when the fingers stop: 17 kPa +16.7 (5 of 5), 20 Hz +29.3
+  (5 of 5), 2 mm/s +12.5 (5 of 5), noise 2x -3.4 (0 of 5), pin spring 0.4 -4.7 (1 of 5).
+- Energy as above for the batch-24 models, seeds 0 to 2: LSTM 3985 nJ per step and 1243 uJ per grasp, SNN 331
+  and 48 (12x per step, 26x per grasp). Unchanged.
+- Force for a given accuracy as above for the batch-24 models, seeds 0 to 2 (accuracy % / mean peak force [N] /
+  mean stop [% of the squeeze]; the baseline as above):
+
+  | z | LSTM | SNN, changes |
+  |---|---|---|
+  | 0.5 | 80.7 / 1.07 / 17 | 76.3 / 1.09 / 20 |
+  | 0.75 | 85.3 / 1.27 / 29 | 83.5 / 1.37 / 36 |
+  | 1.0 | 87.6 / 1.49 / 42 | 85.9 / 1.63 / 50 |
+  | 1.5 | 87.8 / 1.85 / 61 | 87.8 / 2.04 / 70 |
+  | 2.0 | 88.0 / 2.14 / 76 | 87.4 / 2.31 / 83 |
+  | 3.0 | 88.0 / 2.53 / 93 | 87.3 / 2.62 / 96 |
+
+  The SNN's force advantage of the batch-48 models does not hold: the LSTM reaches 87.6% with 1.49 N, the SNN
+  needs 2.04 N for 87.8%, the baseline 2.34 N for 87.9%. Both networks still need less force than the baseline.
+- Force and energy repeated on seeds 0 to 4 (2026-12-01). Force (accuracy % / mean peak force [N]): at z = 1.0 the
+  LSTM 87.3 / 1.51, the SNN 86.3 / 1.65, the baseline 85.2 / 1.71; at z = 1.5 the LSTM 88.0 / 1.88, the SNN 87.6 /
+  2.07, the baseline 87.2 / 2.09. About 87.3% needs 1.51 N with the LSTM and 2.07 to 2.09 N with the SNN or the
+  baseline: on 5 seeds only the LSTM is gentler than the baseline. Energy: LSTM 3985 nJ per step and 1246 uJ per
+  grasp, SNN 321 and 47 (12x per step, 27x per grasp).
+- Dead pins for the batch-24 pair, seeds 0 to 4, 10 draws each: with 10 of 50 dead the baseline loses 2.2 / 1.0 /
+  0.5 points at 20 / 80% travel / whole grasp, the LSTM 4.6 / 1.3 / 2.1, the SNN 3.3 / 0.3 / 2.2. With 1 or 2 dead
+  every method loses under 1 point. As with batch 48.
+
+### Reported: the LSTM on the SNN's input (control, 2026-11-30)
+
+Is the SNN's robustness from its input (changes per 0.05 mm travel step) or from spiking? `mujoco_robust_lstmchange`:
+the LSTM (`--model lstm_spikes`) on the SNN's input, batch 24, everything else as `mujoco_robust_lstm`. Seeds 0 to
+4, 6.7 min per seed. Test accuracy % at 5 / 10 / 20 / 40 / 60 / 80% travel / whole grasp:
+
+| Model | Accuracy | sd |
+|---|---|---|
+| LSTM, readings per sample | 74.8 / 77.6 / 80.2 / 86.6 / 87.6 / 88.6 / 89.6 | 0.5 to 1.4 |
+| LSTM, changes per travel step | 72.9 / 75.3 / 78.9 / 85.3 / 87.9 / 89.6 / 93.2 | 1.7 to 2.9 |
+| SNN, changes per travel step | 68.4 / 70.3 / 73.6 / 80.3 / 84.7 / 86.4 / 89.7 | 1.6 to 3.2 |
+
+- With the same input the LSTM is 3.2 to 5.3 points ahead of the SNN at every cut (every seed from 10% on).
+- Against the usual LSTM it is 1.3 to 2.3 behind up to 40% travel (4 of 5 seeds) and 3.7 ahead for the whole
+  grasp (5 of 5), level with the baseline (93.1).
+- Energy, same count: 3985 nJ per step, 145 steps per grasp, 579 uJ per grasp. The SNN's 48 uJ is 12x less.
+
+### Reported: sweeps over brake pressure, speed and sample rate (2026-12-01)
+
+New test sets, seeds 0 to 4, grasps matched to the test split: brake 11, 37, 51, 57 kPa (seeds 3 and 4 new);
+closing speed 3 and 4 mm/s; sensor at 10 and 30 Hz; the deformable fruit for seeds 3 and 4. Batch-24 pair and
+the LSTM on the SNN's input ("LSTM-c"), nothing refitted. Accuracy % at 80% travel / when the fingers stop / end
+of the hold; paired differences when the fingers stop (seeds where the SNN is ahead):
+
+| Test set | Baseline | LSTM | SNN | LSTM-c | SNN - LSTM | SNN - LSTM-c |
+|---|---|---|---|---|---|---|
+| as trained | 89.2 / 90.5 / 93.1 | 88.6 / 88.1 / 89.6 | 86.4 / 87.2 / 89.7 | 89.6 / 90.9 / 93.2 | -0.8 (1 of 5) | -3.7 (0 of 5) |
+| brake 11 kPa | 33.4 / 33.4 / 33.3 | 32.5 / 32.4 / 32.4 | 33.6 / 32.5 / 32.4 | 32.3 / 32.7 / 32.4 | +0.1 | -0.2 |
+| brake 14 kPa | 46.1 / 42.4 / 52.0 | 48.8 / 46.3 / 32.8 | 57.8 / 56.9 / 46.3 | 52.5 / 51.7 / 43.1 | +10.6 (5 of 5) | +5.2 (5 of 5) |
+| brake 17 kPa | 66.1 / 62.6 / 76.2 | 68.3 / 65.5 / 44.4 | 82.7 / 82.9 / 68.6 | 77.2 / 75.2 / 60.0 | +17.5 (5 of 5) | +7.8 (4 of 5) |
+| brake 20 kPa | 77.2 / 76.3 / 83.1 | 81.5 / 81.0 / 55.1 | 85.2 / 87.3 / 83.9 | 84.3 / 85.6 / 77.8 | +6.3 (5 of 5) | +1.6 (4 of 5) |
+| brake 24 kPa | 84.2 / 86.2 / 88.9 | 88.8 / 88.9 / 66.8 | 86.8 / 87.6 / 88.4 | 88.0 / 89.1 / 88.7 | -1.3 (2 of 5) | -1.5 (1 of 5) |
+| brake 31 kPa | 88.3 / 90.7 / 92.4 | 89.6 / 90.0 / 87.7 | 87.2 / 87.5 / 89.9 | 89.6 / 90.5 / 92.0 | -2.5 (0 of 5) | -3.1 (0 of 5) |
+| brake 37 kPa | 88.7 / 91.5 / 93.5 | 89.6 / 89.8 / 91.2 | 87.2 / 87.6 / 89.9 | 90.0 / 90.9 / 92.8 | -2.2 (0 of 5) | -3.3 (0 of 5) |
+| brake 43 kPa, 1 mm/s | 88.7 / 91.5 / 93.6 | 89.6 / 89.8 / 91.2 | 87.2 / 87.6 / 90.0 | 90.0 / 91.0 / 93.1 | -2.2 (0 of 5) | -3.5 (0 of 5) |
+| brake 51 and 57 kPa | 88.7 / 91.5 / 93.6 | 89.6 / 89.8 / 91.0 | 87.2 / 87.6 / 90.0 | 90.0 / 91.0 / 93.1 | -2.2 (0 of 5) | -3.5 (0 of 5) |
+| speed 0.5 mm/s | 88.8 / 90.9 / 93.2 | 87.3 / 87.9 / 86.8 | 86.9 / 89.0 / 87.5 | 89.8 / 91.1 / 92.5 | +1.1 (4 of 5) | -2.1 (1 of 5) |
+| speed 2 mm/s | 87.7 / 90.4 / 92.3 | 77.6 / 76.5 / 82.2 | 79.9 / 82.6 / 86.2 | 86.0 / 87.9 / 91.4 | +6.1 (3 of 5) | -5.2 (0 of 5) |
+| speed 3 mm/s | 86.0 / 89.1 / 91.2 | 67.1 / 67.5 / 77.2 | 44.9 / 44.4 / 59.3 | 67.7 / 68.4 / 79.7 | -23.0 (0 of 5) | -24.0 (1 of 5) |
+| speed 4 mm/s | 83.2 / 86.6 / 89.3 | 63.3 / 65.6 / 65.6 | 51.9 / 50.4 / 50.8 | 62.3 / 63.9 / 65.3 | -15.2 (0 of 5) | -13.5 (1 of 5) |
+| sensor at 10 Hz | 81.6 / 82.5 / 82.0 | 41.6 / 40.8 / 42.0 | 37.6 / 41.9 / 43.3 | 49.2 / 52.7 / 50.5 | +1.2 (3 of 5) | -10.8 (1 of 5) |
+| sensor at 20 Hz | 85.9 / 88.1 / 91.9 | 43.0 / 44.0 / 57.4 | 66.6 / 69.6 / 76.1 | 70.9 / 75.4 / 80.0 | +25.6 (5 of 5) | -5.8 (1 of 5) |
+| sensor at 30 Hz | 89.2 / 91.1 / 94.1 | 74.1 / 77.3 / 85.9 | 79.5 / 81.1 / 87.6 | 84.3 / 87.2 / 89.5 | +3.8 (4 of 5) | -6.1 (0 of 5) |
+| pin spring 0.4 N/mm | 78.2 / 81.0 / 83.5 | 88.8 / 90.0 / 87.7 | 85.4 / 85.9 / 82.1 | 82.7 / 83.2 / 83.6 | -4.0 (0 of 5) | +2.8 (3 of 5) |
+| pin spring 0.6 N/mm | 90.0 / 91.7 / 92.9 | 86.7 / 85.2 / 88.8 | 84.6 / 84.0 / 90.3 | 89.5 / 90.4 / 92.1 | -1.2 (1 of 5) | -6.3 (0 of 5) |
+| deformable fruit (deformcal) | 83.2 / 88.4 / 90.4 | 90.0 / 90.6 / 91.0 | 86.7 / 86.9 / 89.2 | 87.1 / 89.0 / 90.3 | -3.6 (0 of 5) | -2.1 (1 of 5) |
+| noise 2x | 46.4 / 47.7 / 72.1 | 84.7 / 85.9 / 86.7 | 79.2 / 79.5 / 83.8 | 82.4 / 84.3 / 87.9 | -6.4 (0 of 5) | -4.8 (0 of 5) |
+| noise 3x | 36.9 / 37.2 / 53.6 | 74.2 / 75.4 / 74.3 | 67.6 / 68.2 / 76.1 | 68.4 / 70.5 / 79.1 | -7.2 (0 of 5) | -2.4 (1 of 5) |
+
+- Most of the SNN's robustness to sample rate and to 2 mm/s comes from its input, not from spiking: the LSTM on
+  that input is ahead of the SNN there by 5 to 6 points (20 Hz, 30 Hz, 2 mm/s) and ahead of the usual LSTM by 10
+  to 31.
+- The SNN is ahead of the LSTM on its input only at 14 to 20 kPa (14 and 20 kPa added 2026-12-01: +5.2, +7.8 and
+  +1.6; best of the four methods at all three) and with the softer pin spring (+2.8, 3 of 5).
+- The travel-step input also removes the LSTM's failure in the hold at 24 kPa (88.7 at the end of the hold
+  against 66.8), not at 17 kPa.
+- Outside the trained speeds (0.5 to 2 mm/s) the SNN fails first: 44 to 50% at 3 and 4 mm/s, both LSTMs 64 to
+  68%, the baseline 87 to 89%.
+- At 10 Hz every network is at 41 to 53%, the baseline at 82.5. At 11 kPa every method is at chance. From 31 kPa
+  up the brake pressure does not matter.
+- Deformable fruit on 5 seeds, when the fingers stop: baseline 88.4, LSTM 90.6, SNN 86.9, LSTM-c 89.0.
+- Where the SNN is the method to use: on event-driven hardware, where it needs 12x less energy per grasp than an
+  LSTM on the same input and 26x less than the usual LSTM, at a cost of 3 to 5 points; and at low brake pressure.
+  With a conventional processor the baseline or the LSTM on travel-step changes is the better choice.
+
+Not done for the changes-input SNN: latency.
+
+## History: earlier experiments, oldest first
+
+None of these uses the reported setting. The claims table still cites some of them.
+
+### 01_lstm_5cuts_equal (2026-11-18)
 
 Question: does the LSTM beat the physics baseline, and is the difference larger than the
 seed-to-seed spread?
@@ -107,7 +383,7 @@ Findings:
 - For 88 to 90% accuracy the LSTM needs about a quarter to a third less peak force than
   the baseline. Above about 93% only the baseline gets there.
 
-## 02_7cuts_early2x (2026-11-18)
+### 02_7cuts_early2x (2026-11-18)
 
 Question: is the LSTM's advantage larger very early (5%, 10% travel), and does weighting
 the early cuts in the loss help? First SNN run.
@@ -153,7 +429,7 @@ A second SNN run with the same settings on seed 2 (Colab T4, interrupted at epoc
 file saved) behaved the same: training loss rose to 0.58 at epoch 20, best validation
 loss 0.275.
 
-## 03_matched_equal (2026-11-18)
+### 03_matched_equal (2026-11-18)
 
 Question: with the SNN matched to the LSTM in size and training budget, and a lower
 learning rate, is training stable and how close does it get?
@@ -200,7 +476,7 @@ Findings:
   training.
 - 75 minutes for the SNN seed on the RTX 5050, 10 to 12 for each LSTM.
 
-## 04_pooling_swapped (2026-11-18)
+### 04_pooling_swapped (2026-11-18)
 
 Question: is the way the pins are combined what holds the SNN back? Up to 03 the LSTM
 used attention over pins and the SNN a plain mean. Here they are swapped.
@@ -236,7 +512,7 @@ Findings:
 - Attention needs a division across pins, which is not a plain spiking operation.
 - 87 minutes for the SNN seed.
 
-## 05a_snn_adlif, 05b_snn_nobias, 05c_snn_adlif_nobias (2026-11-19)
+### 05a_snn_adlif, 05b_snn_nobias, 05c_snn_adlif_nobias (2026-11-19)
 
 Question: do adaptive neurons, bias-free spiking layers, or both improve the attention SNN?
 
@@ -297,7 +573,7 @@ Findings:
 - Run times: 05c alone took 156 minutes (87 for 04). 05a and 05b ran at the same time, so
   their 188 and 114 minutes are not comparable.
 
-## 06_lstm_mira_sensor (2026-11-27)
+### 06_lstm_mira_sensor (2026-11-27)
 
 Question: does the LSTM's early advantage over the baseline survive a less noisy sensor? The
 sensor values are the best estimate from the colleague's workbook (pin travel before the coils
@@ -324,7 +600,7 @@ Findings:
 - Same pattern as 01: the LSTM is ahead at 5 to 20% travel (by 2 to 4 points) and behind at
   full travel; on firmness error it is behind from 60% on. One seed.
 
-## Cross-simulator test: analytic-trained models on MuJoCo rigid-fruit grasps (2026-11-27)
+### Cross-simulator test: analytic-trained models on MuJoCo rigid-fruit grasps (2026-11-27)
 
 Question: do the methods hold up on physics that is not the analytic model's formula? Nothing
 was trained or refitted: baseline thresholds from the analytic train split, LSTM from 03 seed 0,
@@ -377,7 +653,7 @@ Why the SNN drops (channel swap, same test grasps, analytic cut points). SNN acc
   instead of the measured one restores the SNN (75.8 / 79.6 / 87.3 / 89.8% at 5 / 20 / 60 /
   100%); the robot knows its commanded position exactly.
 
-## mujoco_rigid_43kpa (2026-11-27)
+### mujoco_rigid_43kpa (2026-11-27)
 
 Question: the three methods trained and tested on MuJoCo data. Rigid fruit with calibrated soft
 contacts, the two-stage pins (tip spring, pin held by the brake at 43 kPa), commanded finger
@@ -480,7 +756,7 @@ factor per method fitted on 50 of the deformable grasps (about x2) and scored on
 (scratch analysis, not in the repo), 100% travel: baseline 52 -> 80, LSTM 51 -> 87, SNN 55 -> 85;
 20% travel: 47 -> 73, 43 -> 71, 42 -> 63.
 
-## mujoco_rigid_43kpa_noiseaug (2026-11-28)
+### mujoco_rigid_43kpa_noiseaug (2026-11-28)
 
 Question: does training on noisier data fix the SNN's noise fragility? Settings as
 mujoco_rigid_43kpa, seed 0, LSTM and SNN. The white noise of each train and val grasp was
@@ -505,7 +781,7 @@ Test accuracy %, seed 0, at 5 / 20 / 80% travel / whole grasp, original -> noise
   -22.7, as without noise training; the LSTM's whole-grasp collapse (-41.6) remains.
 - One seed. Worth a config option and three seeds if the robustness result is to be presented.
 
-## Other changes the models were not trained on (2026-11-28)
+### Other changes the models were not trained on (2026-11-28)
 
 mujoco_rigid_43kpa models, seeds 0 to 2, nothing refitted (`evaluate.py cross-sim`; test sets
 `data/mujoco/test_<change>_seed{seed}.npz`, the same test grasps with one setting changed).
@@ -561,265 +837,6 @@ retrained), test accuracy % at 20 / 80% travel / whole grasp, 3 seeds:
 
 The SNN keeps its accuracy with 8-bit weights (the precision of e.g. Loihi 2 synapses) but not
 below; the LSTM tolerates 6 bits.
-
-## mujoco_robust and the SNN's input (2026-11-28 to 30)
-
-Question: with the fixes for speed, drift and noise trained in, how do the three methods compare, and what
-should the SNN's input be? Robust recipe, MuJoCo rigid fruit at 43 kPa: closing speed drawn from 0.5 to 2 mm/s
-per grasp, train and val noise x U(1, 2.5) and drift x U(0, 6), inputs detrended on the first 80 samples; test
-grasps clean, mixed speeds. 3000 grasps per seed (450 test: one grasp is 0.22 points, one seed about +-2).
-All models 150 epochs, batch 48, lr 0.001, about 22k weights; the LSTM's batch runs as two halves
-(`batch_parts: 2`, the same gradients) to fit the GPU. Configs are scratch copies of `config.yaml` with the
-settings below; each result file holds its full config.
-
-Test accuracy %, at 5 / 20 / 40 / 80% travel / whole grasp:
-
-| Method | Experiment | Seeds | Accuracy | min per seed |
-|---|---|---|---|---|
-| Physics baseline | (stored with every run) | 5 | 75.2 / 79.5 / 83.6 / 89.2 / 93.1 | |
-| LSTM, readings | mujoco_robust_lstm48 | 5 | 73.7 / 77.7 / 83.7 / 85.8 / 86.9 | 18 |
-| LSTM, readings, batch 24 | mujoco_robust_lstm | 5 | 74.8 / 80.2 / 86.6 / 88.6 / 89.6 | 13 |
-| LSTM, time-step spikes | mujoco_robust_lstm48 (`lstm_spikes`) | 3 | 66.4 / 70.7 / 77.9 / 77.3 / 81.6 | 16 |
-| SNN, time-step spikes | mujoco_robust | 3 | 65.5 / 69.9 / 75.1 / 77.4 / 84.0 | 122 |
-| SNN, travel-step spikes | mujoco_robust_travel | 5 | 67.2 / 72.4 / 79.1 / 84.1 / 87.5 | 52 |
-| SNN, changes per travel step | mujoco_robust_change | 5 | 68.2 / 74.4 / 80.7 / 86.1 / 88.2 | 45 |
-| SNN, changes per travel step, batch 24 | mujoco_robust_change24 | 5 | 68.4 / 73.6 / 80.3 / 86.4 / 89.7 | 98 |
-| SNN, readings as current, lr 0.001 | mujoco_robust_direct | 1 | 51.1 / 55.6 / 60.2 / 69.3 / 74.0 | 107 |
-| SNN, readings as current, lr 0.0003 | mujoco_robust_directlr | 1 | 52.0 / 58.7 / 63.6 / 71.1 / 77.3 | 110 |
-| SNN, changes, no steps in the hold | mujoco_robust_clock | 1 | 63.3 / 68.4 / 75.3 / 86.9 / 84.7 | 42 |
-
-The SNN inputs, all with the same network and training settings:
-- Time-step spikes: the delta encoder of the earlier experiments (16-sample smoothing, one step per sample).
-- Travel-step spikes (`encoding.travel_step_mm: 0.05`, `travel_step_max_samples: 4`, `smooth_samples: 8`,
-  `travel_threshold_mm: 0.02`): one step per 0.05 mm of finger travel (mean reading per step), at least one per
-  4 samples. The squeeze is 40 steps at any speed and sequences are about half as long.
-- Changes (`models.snn.input: changes`, on travel steps): each signal's change since the last step, in spike
-  thresholds, as input current; the encoder without its threshold. No spikes at the input.
-- Readings as current (`input: readings`): the LSTM's input. Training collapsed at both learning rates (train loss
-  0.37 -> 0.61 after epoch 20 to 26 and flat at 0.47 from there). Seed 0 repeated for 32 epochs with diagnostics on 24
-  validation grasps (scratch, 2026-11-30): layer 1 does not saturate (its input current and rate, 0.04 spikes per
-  step, stay flat; no neuron fires on more than half the steps). The gradient norm before clipping is 70 to 750
-  per epoch (median; up to 3500, clip 1.0). From epoch 28 to 30 the predictions lose their relation to the target
-  (correlation +0.71 to about 0, spread a quarter) and by epoch 32 the layer-3 neurons that never fire go from 20
-  to 41%. So: unstable training that ends with part of layer 3 dead, not input saturation. The changes-input SNN
-  has gradient norms of the same size in its first 8 epochs (25 to 240 against 30 to 270), so large gradients do
-  not set this input apart; what makes it unstable is not established.
-
-Findings:
-- The headline SNN was picked by validation loss on seed 0, before looking at test accuracy: changes 0.2057,
-  travel-step spikes 0.2371, time-step spikes 0.2381, readings 0.310.
-- The SNN's gap to the LSTM was its input code: on the same time-step spikes the LSTM is no better than the SNN.
-- Changes-input SNN against the LSTM, 5 seeds paired: 5.5 points behind at 5% travel, 3 behind at 20 and 40%,
-  level at 80% (+0.3), +1.3 for the whole grasp (3 seeds ahead, 2 behind). Seed sd 2 to 4 points for the SNN.
-- Neither network beats the baseline on these clean test grasps; it is 5 to 6 points ahead for the whole grasp.
-- Batch 24 (twice the updates), 5 seeds: the LSTM gains 1.1 to 2.9 points at every cut (every seed from 20%
-  travel on); the SNN gains 1.5 for the whole grasp and nothing before it (-0.8 to +0.3). Mean validation loss
-  LSTM 0.174 against 0.184, SNN 0.214 against 0.216. See "Batch 24 for both networks" below.
-- The stored baseline scores use thresholds fitted on the training grasps as generated (the test noise level), not on
-  the noisier grasps the networks train on (checked 2026-11-30: refitting reproduces the stored scores on all 5
-  seeds; fitted on the noisier grasps the baseline would lose 1 to 2 points on average). The baseline has no handicap.
-
-Shifted test sets and more noise, seeds 0 to 2, nothing refitted (`evaluate.py cross-sim` and `robustness`;
-changes-input SNN and mujoco_robust_lstm48). The shifted sets close at 1 mm/s. Accuracy % at 20 / 80% travel /
-when the fingers stop / whole grasp (after the 1 s hold):
-
-| Test set | Baseline | LSTM | SNN |
-|---|---|---|---|
-| as trained | 79.5 / 88.6 / 89.9 / 92.7 | 77.8 / 86.1 / 86.5 / 86.6 | 75.3 / 87.9 / 89.9 / 90.0 |
-| 43 kPa, 1 mm/s | 82.4 / 88.1 / 91.0 / 93.6 | 81.5 / 88.6 / 88.7 / 89.4 | 77.5 / 87.9 / 87.6 / 90.5 |
-| brake 31 kPa | 82.4 / 87.8 / 90.5 / 92.4 | 81.5 / 88.4 / 88.7 / 85.1 | 77.5 / 87.9 / 87.6 / 89.9 |
-| brake 24 kPa | 82.1 / 84.1 / 86.1 / 88.9 | 81.2 / 87.3 / 87.8 / 65.4 | 76.8 / 87.2 / 87.9 / 87.3 |
-| brake 17 kPa | 73.2 / 67.0 / 63.2 / 76.3 | 72.4 / 67.5 / 65.1 / 41.3 | 71.1 / 82.4 / 79.9 / 62.1 |
-| speed 0.5 mm/s | 80.4 / 88.7 / 91.0 / 93.6 | 73.1 / 84.0 / 86.4 / 84.0 | 73.0 / 88.4 / 90.1 / 87.0 |
-| speed 2 mm/s | 77.1 / 88.0 / 91.5 / 92.1 | 67.7 / 71.9 / 70.4 / 81.9 | 68.1 / 84.1 / 85.1 / 87.6 |
-| pin spring 0.4 N/mm | 76.2 / 79.1 / 81.2 / 83.7 | 77.4 / 88.1 / 88.7 / 85.0 | 74.1 / 85.0 / 85.8 / 81.7 |
-| pin spring 0.6 N/mm | 81.9 / 89.3 / 91.7 / 93.3 | 80.8 / 86.4 / 85.3 / 88.1 | 77.6 / 85.6 / 85.6 / 89.7 |
-| drift 0.16 N/s | 82.4 / 88.1 / 91.0 / 93.6 | 81.5 / 88.6 / 88.7 / 89.4 | 77.5 / 88.0 / 87.6 / 90.4 |
-| sensor at 20 Hz | 76.5 / 85.3 / 88.7 / 91.4 | 38.2 / 39.7 / 40.8 / 50.6 | 51.8 / 68.0 / 72.5 / 74.4 |
-| deformable fruit (deformcal) | 73.5 / 83.6 / 88.0 / 90.1 | 74.8 / 88.7 / 89.0 / 88.3 | 71.3 / 87.8 / 87.0 / 88.8 |
-| noise 1.5x | 55.4 / 67.9 / 72.1 / 85.7 | 72.4 / 86.5 / 86.2 / 86.3 | 69.0 / 84.3 / 85.6 / 87.6 |
-| noise 2x | 41.0 / 45.4 / 47.3 / 71.4 | 65.0 / 83.1 / 84.4 / 84.1 | 63.0 / 79.6 / 80.9 / 84.7 |
-| noise 3x | 35.6 / 35.8 / 36.3 / 53.4 | 54.1 / 73.0 / 76.0 / 74.1 | 51.2 / 68.4 / 71.2 / 76.5 |
-
-- The "fingers stop" column is a scratch analysis (travel fraction 0.999; the baseline gets thresholds for that
-  point, fitted on the training grasps like its others). The other columns are `evaluate.py` output.
-- Drift no longer matters to any method, and a slower closing speed costs the networks 0 to 8 points. The recipe
-  fixed what it was made for, except the sample rate: at 20 Hz the LSTM is at chance and the SNN loses 16 to 26
-  points.
-- Softer brake: the SNN is the most accurate method during the squeeze at 17 kPa (82.4 at 80% travel against 67
-  for both others) and level with the LSTM at 24 kPa. In the hold the pin forces relax at low pressure (the 8
-  most loaded pins lose 1.1 to 1.25 thresholds at 17 kPa and gain 0.9 to 1.0 at 43 kPa, seeds 0 to 2), and both networks read that
-  as a softer fruit: the SNN falls to 62.1 in the last half second, the LSTM to 41.3 from the start of the hold.
-  Read when the fingers stop, the SNN keeps 79.9 at 17 kPa (LSTM 65.1, baseline 63.2) for nothing on the
-  training conditions (89.9 against 90.0). That is the read-out to use for the networks.
-- An SNN trained without steps in the hold (mujoco_robust_clock, seed 0) keeps 82.2 at 17 kPa for the whole
-  grasp but is 6 points worse at 20% travel on the training conditions; one seed, not continued.
-- Faster closing (2 mm/s): SNN 84.1 at 80% travel, LSTM 71.9.
-- More noise: the baseline, with its noise setting unchanged, falls to 45% at 80% travel with 2x noise and
-  needs the hold to recover to 71%; the networks, trained with up to 2.5x, keep 80 to 84%. The LSTM is 2 to 5
-  points ahead of the SNN during the squeeze, the SNN 0.6 to 2.4 ahead for the whole grasp.
-- Softer pin spring: the LSTM is best (88.1 at 80% travel, SNN 85.0, baseline 79.1).
-- Dead pins: with 10 of 50 dead the baseline loses at most 2.2 points, the LSTM 4.6, the SNN 3.2.
-- Deformable fruit with the calibrated stiffness ratio: the networks are within 2 points of the rigid fruit from
-  80% travel on, the baseline 3 to 4.5 behind it.
-
-Energy by the operation counts of `models/operations.py` and the 45 nm figures of `evaluate.py energy` (scratch
-analysis: that command does not know travel steps or an analog input), test grasps, seeds 0 to 2. The SNN is
-counted event-driven; the changes input as 2 multiply-adds per pin, neuron and step:
-
-| Model | nJ per step | Steps per grasp | uJ per grasp | LSTM / model, per grasp |
-|---|---|---|---|---|
-| LSTM, readings | 3985 | 312 | 1243 | 1 |
-| SNN, time-step spikes | 300 | 312 | 94 | 13 |
-| SNN, travel-step spikes | 271 | 145 | 39 | 32 |
-| SNN, changes per travel step | 324 | 145 | 47 | 26 |
-
-- The analog input is 38 nJ of the changes-input SNN's 324 per step. Stepping by travel halves the steps per
-  grasp. The LSTM was not tried on travel steps.
-- The caveats of the earlier energy entry hold: a convention that flatters SNNs, no saving on a CPU or GPU.
-
-Force needed for a given accuracy (scratch analysis as for mujoco_rigid_43kpa: stop where the firmness estimate
-is z validation standard deviations from every class boundary, else when the fingers stop; seeds 0 to 2).
-Test accuracy % / mean peak force on the fruit [N] / mean stop [% of the squeeze]:
-
-| z | Baseline | LSTM | SNN, changes |
-|---|---|---|---|
-| 0.5 | 80.0 / 1.13 / 26 | 78.5 / 1.07 / 17 | 78.5 / 1.10 / 21 |
-| 0.75 | 83.9 / 1.43 / 42 | 82.8 / 1.27 / 29 | 85.4 / 1.38 / 38 |
-| 1.0 | 85.3 / 1.72 / 56 | 85.6 / 1.51 / 43 | 88.0 / 1.64 / 52 |
-| 1.5 | 86.8 / 2.09 / 73 | 86.4 / 1.88 / 63 | 89.5 / 2.03 / 71 |
-| 2.0 | 87.9 / 2.34 / 84 | 86.6 / 2.18 / 77 | 90.0 / 2.29 / 82 |
-| 3.0 | 88.4 / 2.60 / 94 | 86.6 / 2.58 / 95 | 89.9 / 2.56 / 94 |
-
-- 85%: the SNN needs 1.38 N, the LSTM about 1.5, the baseline 1.72. 88%: the SNN 1.64 N, the baseline about
-  2.4 (30% less force for the SNN); the LSTM does not reach it.
-- With the hold the baseline still ends highest (92.7% for the whole grasp); this rule stops before the hold.
-
-Batch 24 for both networks (mujoco_robust_change24 and mujoco_robust_lstm, 2026-11-30). Paired over 5 seeds the
-SNN is 6.4, 6.6 and 6.4 points behind the LSTM at 5, 20 and 40% travel (behind on every seed), 2.3 behind at 80%
-(every seed) and level for the whole grasp (+0.2; 3 seeds ahead, 2 behind). With batch 48 it was level from 80%
-on. Shifted test sets and more noise as above, seeds 0 to 4 (the test sets of seeds 3 and 4 simulated 2026-11-30;
-the deformable fruit seeds 0 to 2 only). Accuracy % at 20 / 80% travel / when the fingers stop / whole grasp, and
-the paired SNN - LSTM difference when the fingers stop (seeds where the SNN is ahead):
-
-| Test set | Baseline | LSTM | SNN | SNN - LSTM |
-|---|---|---|---|---|
-| as trained | 79.5 / 89.2 / 90.5 / 93.1 | 80.2 / 88.6 / 88.1 / 89.6 | 73.6 / 86.4 / 87.2 / 89.7 | -0.8 (1 of 5) |
-| 43 kPa, 1 mm/s | 82.1 / 88.7 / 91.5 / 93.6 | 82.4 / 89.6 / 89.8 / 91.2 | 77.1 / 87.2 / 87.6 / 90.0 | -2.2 (0 of 5) |
-| brake 31 kPa | 82.1 / 88.3 / 90.7 / 92.4 | 82.5 / 89.6 / 90.0 / 87.7 | 77.1 / 87.2 / 87.5 / 89.9 | -2.5 (0 of 5) |
-| brake 24 kPa | 81.8 / 84.2 / 86.2 / 88.9 | 82.4 / 88.8 / 88.9 / 66.8 | 76.5 / 86.8 / 87.6 / 88.4 | -1.3 (2 of 5) |
-| brake 17 kPa | 72.1 / 66.1 / 62.6 / 76.2 | 72.1 / 68.3 / 65.5 / 44.4 | 71.6 / 82.7 / 82.9 / 68.6 | +17.5 (5 of 5) |
-| speed 0.5 mm/s | 81.1 / 88.8 / 90.9 / 93.2 | 78.2 / 87.3 / 87.9 / 86.8 | 73.2 / 86.9 / 89.0 / 87.5 | +1.1 (4 of 5) |
-| speed 2 mm/s | 76.7 / 87.7 / 90.4 / 92.3 | 71.0 / 77.6 / 76.5 / 82.2 | 66.0 / 79.9 / 82.6 / 86.2 | +6.1 (3 of 5) |
-| pin spring 0.4 N/mm | 74.6 / 78.2 / 81.0 / 83.5 | 77.3 / 88.8 / 90.0 / 87.7 | 72.8 / 85.4 / 85.9 / 82.1 | -4.0 (0 of 5) |
-| pin spring 0.6 N/mm | 82.3 / 90.0 / 91.7 / 92.9 | 81.7 / 86.7 / 85.2 / 88.8 | 76.7 / 84.6 / 84.0 / 90.3 | -1.2 (1 of 5) |
-| drift 0.16 N/s | 82.1 / 88.6 / 91.5 / 93.6 | 82.4 / 89.6 / 89.8 / 91.2 | 77.2 / 87.2 / 87.5 / 89.9 | -2.3 (0 of 5) |
-| sensor at 20 Hz | 76.2 / 85.9 / 88.1 / 91.9 | 42.6 / 43.0 / 44.0 / 57.4 | 54.2 / 66.6 / 69.6 / 76.1 | +25.6 (5 of 5) |
-| deformable fruit (deformcal), 3 seeds | 73.5 / 83.6 / 88.0 / 90.1 | 75.4 / 90.4 / 91.0 / 91.0 | 70.9 / 85.3 / 85.3 / 87.9 | -5.6 (0 of 3) |
-| noise 1.5x | 57.6 / 68.7 / 73.2 / 86.5 | 74.2 / 87.3 / 88.1 / 88.3 | 66.7 / 83.9 / 84.4 / 86.7 | -3.6 (0 of 5) |
-| noise 2x | 41.2 / 46.4 / 47.7 / 72.1 | 67.9 / 84.7 / 85.9 / 86.7 | 62.2 / 79.2 / 79.5 / 83.8 | -6.4 (0 of 5) |
-| noise 3x | 36.6 / 36.9 / 37.2 / 53.6 | 57.2 / 74.2 / 75.4 / 74.3 | 52.0 / 67.6 / 68.2 / 76.1 | -7.2 (0 of 5) |
-
-- Holds at both batch sizes, on every seed: when the fingers stop the SNN is 17 points ahead of the LSTM at 17 kPa
-  and 26 to 29 ahead at 20 Hz. For the whole grasp at 24 kPa it is 22 ahead (the LSTM fails in the hold).
-- At 2 mm/s the SNN is 6.1 ahead when the fingers stop (3 of 5 seeds) with batch 24, 12.5 (5 of 5) with batch 48.
-- The LSTM is ahead on every seed with more noise (3.6 to 7.2 points), the softer pin spring (4.0) and the
-  deformable fruit (5.6), and by 1 to 2.5 points on the sets close to the training conditions.
-- For the whole grasp the baseline is the most accurate method on every set except the softer pin spring, the
-  deformable fruit and more noise (the LSTM there). When the fingers stop it is also behind at 24 and 17 kPa.
-- The batch-48 pair on the same 5 seeds, SNN - LSTM when the fingers stop: 17 kPa +16.7 (5 of 5), 20 Hz +29.3
-  (5 of 5), 2 mm/s +12.5 (5 of 5), noise 2x -3.4 (0 of 5), pin spring 0.4 -4.7 (1 of 5).
-- Energy as above for the batch-24 models, seeds 0 to 2: LSTM 3985 nJ per step and 1243 uJ per grasp, SNN 331
-  and 48 (12x per step, 26x per grasp). Unchanged.
-- Force for a given accuracy as above for the batch-24 models, seeds 0 to 2 (accuracy % / mean peak force [N] /
-  mean stop [% of the squeeze]; the baseline as above):
-
-  | z | LSTM | SNN, changes |
-  |---|---|---|
-  | 0.5 | 80.7 / 1.07 / 17 | 76.3 / 1.09 / 20 |
-  | 0.75 | 85.3 / 1.27 / 29 | 83.5 / 1.37 / 36 |
-  | 1.0 | 87.6 / 1.49 / 42 | 85.9 / 1.63 / 50 |
-  | 1.5 | 87.8 / 1.85 / 61 | 87.8 / 2.04 / 70 |
-  | 2.0 | 88.0 / 2.14 / 76 | 87.4 / 2.31 / 83 |
-  | 3.0 | 88.0 / 2.53 / 93 | 87.3 / 2.62 / 96 |
-
-  The SNN's force advantage of the batch-48 models does not hold: the LSTM reaches 87.6% with 1.49 N, the SNN
-  needs 2.04 N for 87.8%, the baseline 2.34 N for 87.9%. Both networks still need less force than the baseline.
-- Force and energy repeated on seeds 0 to 4 (2026-12-01). Force (accuracy % / mean peak force [N]): at z = 1.0 the
-  LSTM 87.3 / 1.51, the SNN 86.3 / 1.65, the baseline 85.2 / 1.71; at z = 1.5 the LSTM 88.0 / 1.88, the SNN 87.6 /
-  2.07, the baseline 87.2 / 2.09. About 87.3% needs 1.51 N with the LSTM and 2.07 to 2.09 N with the SNN or the
-  baseline: on 5 seeds only the LSTM is gentler than the baseline. Energy: LSTM 3985 nJ per step and 1246 uJ per
-  grasp, SNN 321 and 47 (12x per step, 27x per grasp).
-- Dead pins for the batch-24 pair, seeds 0 to 4, 10 draws each: with 10 of 50 dead the baseline loses 2.2 / 1.0 /
-  0.5 points at 20 / 80% travel / whole grasp, the LSTM 4.6 / 1.3 / 2.1, the SNN 3.3 / 0.3 / 2.2. With 1 or 2 dead
-  every method loses under 1 point. As with batch 48.
-
-### Control: the LSTM on the SNN's input (2026-11-30)
-
-Is the SNN's robustness from its input (changes per 0.05 mm travel step) or from spiking? `mujoco_robust_lstmchange`:
-the LSTM (`--model lstm_spikes`) on the SNN's input, batch 24, everything else as `mujoco_robust_lstm`. Seeds 0 to
-4, 6.7 min per seed. Test accuracy % at 5 / 10 / 20 / 40 / 60 / 80% travel / whole grasp:
-
-| Model | Accuracy | sd |
-|---|---|---|
-| LSTM, readings per sample | 74.8 / 77.6 / 80.2 / 86.6 / 87.6 / 88.6 / 89.6 | 0.5 to 1.4 |
-| LSTM, changes per travel step | 72.9 / 75.3 / 78.9 / 85.3 / 87.9 / 89.6 / 93.2 | 1.7 to 2.9 |
-| SNN, changes per travel step | 68.4 / 70.3 / 73.6 / 80.3 / 84.7 / 86.4 / 89.7 | 1.6 to 3.2 |
-
-- With the same input the LSTM is 3.2 to 5.3 points ahead of the SNN at every cut (every seed from 10% on).
-- Against the usual LSTM it is 1.3 to 2.3 behind up to 40% travel (4 of 5 seeds) and 3.7 ahead for the whole
-  grasp (5 of 5), level with the baseline (93.1).
-- Energy, same count: 3985 nJ per step, 145 steps per grasp, 579 uJ per grasp. The SNN's 48 uJ is 12x less.
-
-### Sweeps over brake pressure, speed and sample rate (2026-12-01)
-
-New test sets, seeds 0 to 4, grasps matched to the test split: brake 11, 37, 51, 57 kPa (seeds 3 and 4 new);
-closing speed 3 and 4 mm/s; sensor at 10 and 30 Hz; the deformable fruit for seeds 3 and 4. Batch-24 pair and
-the LSTM on the SNN's input ("LSTM-c"), nothing refitted. Accuracy % at 80% travel / when the fingers stop / end
-of the hold; paired differences when the fingers stop (seeds where the SNN is ahead):
-
-| Test set | Baseline | LSTM | SNN | LSTM-c | SNN - LSTM | SNN - LSTM-c |
-|---|---|---|---|---|---|---|
-| as trained | 89.2 / 90.5 / 93.1 | 88.6 / 88.1 / 89.6 | 86.4 / 87.2 / 89.7 | 89.6 / 90.9 / 93.2 | -0.8 (1 of 5) | -3.7 (0 of 5) |
-| brake 11 kPa | 33.4 / 33.4 / 33.3 | 32.5 / 32.4 / 32.4 | 33.6 / 32.5 / 32.4 | 32.3 / 32.7 / 32.4 | +0.1 | -0.2 |
-| brake 14 kPa | 46.1 / 42.4 / 52.0 | 48.8 / 46.3 / 32.8 | 57.8 / 56.9 / 46.3 | 52.5 / 51.7 / 43.1 | +10.6 (5 of 5) | +5.2 (5 of 5) |
-| brake 17 kPa | 66.1 / 62.6 / 76.2 | 68.3 / 65.5 / 44.4 | 82.7 / 82.9 / 68.6 | 77.2 / 75.2 / 60.0 | +17.5 (5 of 5) | +7.8 (4 of 5) |
-| brake 20 kPa | 77.2 / 76.3 / 83.1 | 81.5 / 81.0 / 55.1 | 85.2 / 87.3 / 83.9 | 84.3 / 85.6 / 77.8 | +6.3 (5 of 5) | +1.6 (4 of 5) |
-| brake 24 kPa | 84.2 / 86.2 / 88.9 | 88.8 / 88.9 / 66.8 | 86.8 / 87.6 / 88.4 | 88.0 / 89.1 / 88.7 | -1.3 (2 of 5) | -1.5 (1 of 5) |
-| brake 31 kPa | 88.3 / 90.7 / 92.4 | 89.6 / 90.0 / 87.7 | 87.2 / 87.5 / 89.9 | 89.6 / 90.5 / 92.0 | -2.5 (0 of 5) | -3.1 (0 of 5) |
-| brake 37 kPa | 88.7 / 91.5 / 93.5 | 89.6 / 89.8 / 91.2 | 87.2 / 87.6 / 89.9 | 90.0 / 90.9 / 92.8 | -2.2 (0 of 5) | -3.3 (0 of 5) |
-| brake 43 kPa, 1 mm/s | 88.7 / 91.5 / 93.6 | 89.6 / 89.8 / 91.2 | 87.2 / 87.6 / 90.0 | 90.0 / 91.0 / 93.1 | -2.2 (0 of 5) | -3.5 (0 of 5) |
-| brake 51 and 57 kPa | 88.7 / 91.5 / 93.6 | 89.6 / 89.8 / 91.0 | 87.2 / 87.6 / 90.0 | 90.0 / 91.0 / 93.1 | -2.2 (0 of 5) | -3.5 (0 of 5) |
-| speed 0.5 mm/s | 88.8 / 90.9 / 93.2 | 87.3 / 87.9 / 86.8 | 86.9 / 89.0 / 87.5 | 89.8 / 91.1 / 92.5 | +1.1 (4 of 5) | -2.1 (1 of 5) |
-| speed 2 mm/s | 87.7 / 90.4 / 92.3 | 77.6 / 76.5 / 82.2 | 79.9 / 82.6 / 86.2 | 86.0 / 87.9 / 91.4 | +6.1 (3 of 5) | -5.2 (0 of 5) |
-| speed 3 mm/s | 86.0 / 89.1 / 91.2 | 67.1 / 67.5 / 77.2 | 44.9 / 44.4 / 59.3 | 67.7 / 68.4 / 79.7 | -23.0 (0 of 5) | -24.0 (1 of 5) |
-| speed 4 mm/s | 83.2 / 86.6 / 89.3 | 63.3 / 65.6 / 65.6 | 51.9 / 50.4 / 50.8 | 62.3 / 63.9 / 65.3 | -15.2 (0 of 5) | -13.5 (1 of 5) |
-| sensor at 10 Hz | 81.6 / 82.5 / 82.0 | 41.6 / 40.8 / 42.0 | 37.6 / 41.9 / 43.3 | 49.2 / 52.7 / 50.5 | +1.2 (3 of 5) | -10.8 (1 of 5) |
-| sensor at 20 Hz | 85.9 / 88.1 / 91.9 | 43.0 / 44.0 / 57.4 | 66.6 / 69.6 / 76.1 | 70.9 / 75.4 / 80.0 | +25.6 (5 of 5) | -5.8 (1 of 5) |
-| sensor at 30 Hz | 89.2 / 91.1 / 94.1 | 74.1 / 77.3 / 85.9 | 79.5 / 81.1 / 87.6 | 84.3 / 87.2 / 89.5 | +3.8 (4 of 5) | -6.1 (0 of 5) |
-| pin spring 0.4 N/mm | 78.2 / 81.0 / 83.5 | 88.8 / 90.0 / 87.7 | 85.4 / 85.9 / 82.1 | 82.7 / 83.2 / 83.6 | -4.0 (0 of 5) | +2.8 (3 of 5) |
-| pin spring 0.6 N/mm | 90.0 / 91.7 / 92.9 | 86.7 / 85.2 / 88.8 | 84.6 / 84.0 / 90.3 | 89.5 / 90.4 / 92.1 | -1.2 (1 of 5) | -6.3 (0 of 5) |
-| deformable fruit (deformcal) | 83.2 / 88.4 / 90.4 | 90.0 / 90.6 / 91.0 | 86.7 / 86.9 / 89.2 | 87.1 / 89.0 / 90.3 | -3.6 (0 of 5) | -2.1 (1 of 5) |
-| noise 2x | 46.4 / 47.7 / 72.1 | 84.7 / 85.9 / 86.7 | 79.2 / 79.5 / 83.8 | 82.4 / 84.3 / 87.9 | -6.4 (0 of 5) | -4.8 (0 of 5) |
-| noise 3x | 36.9 / 37.2 / 53.6 | 74.2 / 75.4 / 74.3 | 67.6 / 68.2 / 76.1 | 68.4 / 70.5 / 79.1 | -7.2 (0 of 5) | -2.4 (1 of 5) |
-
-- Most of the SNN's robustness to sample rate and to 2 mm/s comes from its input, not from spiking: the LSTM on
-  that input is ahead of the SNN there by 5 to 6 points (20 Hz, 30 Hz, 2 mm/s) and ahead of the usual LSTM by 10
-  to 31.
-- The SNN is ahead of the LSTM on its input only at 14 to 20 kPa (14 and 20 kPa added 2026-12-01: +5.2, +7.8 and
-  +1.6; best of the four methods at all three) and with the softer pin spring (+2.8, 3 of 5).
-- The travel-step input also removes the LSTM's failure in the hold at 24 kPa (88.7 at the end of the hold
-  against 66.8), not at 17 kPa.
-- Outside the trained speeds (0.5 to 2 mm/s) the SNN fails first: 44 to 50% at 3 and 4 mm/s, both LSTMs 64 to
-  68%, the baseline 87 to 89%.
-- At 10 Hz every network is at 41 to 53%, the baseline at 82.5. At 11 kPa every method is at chance. From 31 kPa
-  up the brake pressure does not matter.
-- Deformable fruit on 5 seeds, when the fingers stop: baseline 88.4, LSTM 90.6, SNN 86.9, LSTM-c 89.0.
-- Where the SNN is the method to use: on event-driven hardware, where it needs 12x less energy per grasp than an
-  LSTM on the same input and 26x less than the usual LSTM, at a cost of 3 to 5 points; and at low brake pressure.
-  With a conventional processor the baseline or the LSTM on travel-step changes is the better choice.
-
-Not done for the changes-input SNN: latency.
 
 ## Code changes that affect comparisons
 
