@@ -29,6 +29,11 @@ from .flex_fruit import run_flex_grasp
 from .grasp import run_grasp
 
 
+def brake_pressure(seed: int, index: int, pressures) -> float:
+    """The brake pressure [kPa] of one grasp when mujoco.gripper.brake_pressure_range_kPa is set."""
+    return float(np.random.default_rng([int(seed), index, 5]).uniform(*pressures))
+
+
 def generate_grasp(cfg: dict, index: int, split: str, pin_yz: np.ndarray, fruit: str = "rigid") -> dict:
     """Grasp number `index` in MuJoCo, fully determined by (cfg.seed, index)."""
     rng_label, rng_geom, rng_stiff, rng_noise = (np.random.default_rng([int(cfg["seed"]), index, s])
@@ -48,6 +53,10 @@ def generate_grasp(cfg: dict, index: int, split: str, pin_yz: np.ndarray, fruit:
         cfg = copy.deepcopy(cfg)
         cfg["closing"]["slow_speed_mm_s"] = float(np.exp(np.random.default_rng([int(cfg["seed"]), index, 4]).uniform(
             *np.log(speeds))))
+    pressures = cfg["mujoco"]["gripper"].get("brake_pressure_range_kPa")
+    if pressures:                           # this grasp's brake pressure, uniform over the range
+        cfg = copy.deepcopy(cfg)
+        cfg["mujoco"]["gripper"]["brake_pressure_kPa"] = brake_pressure(cfg["seed"], index, pressures)
     if fruit == "rigid":
         grasp = run_grasp(cfg, ContactFruit(cfg, shape, k_f), rng_noise)
     else:
