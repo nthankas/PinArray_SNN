@@ -613,7 +613,9 @@ Findings:
 - Batch 24 (twice the updates), 5 seeds: the LSTM gains 1.1 to 2.9 points at every cut (every seed from 20%
   travel on); the SNN gains 1.5 for the whole grasp and nothing before it (-0.8 to +0.3). Mean validation loss
   LSTM 0.174 against 0.184, SNN 0.214 against 0.216. See "Batch 24 for both networks" below.
-- The stored baseline scores of these runs use thresholds fitted on the noisy training grasps.
+- The stored baseline scores use thresholds fitted on the training grasps as generated (the test noise level), not on
+  the noisier grasps the networks train on (checked 2026-11-30: refitting reproduces the stored scores on all 5
+  seeds; fitted on the noisier grasps the baseline would lose 1 to 2 points on average). The baseline has no handicap.
 
 Shifted test sets and more noise, seeds 0 to 2, nothing refitted (`evaluate.py cross-sim` and `robustness`;
 changes-input SNN and mujoco_robust_lstm48). The shifted sets close at 1 mm/s. Accuracy % at 20 / 80% travel /
@@ -644,7 +646,7 @@ when the fingers stop / whole grasp (after the 1 s hold):
   points.
 - Softer brake: the SNN is the most accurate method during the squeeze at 17 kPa (82.4 at 80% travel against 67
   for both others) and level with the LSTM at 24 kPa. In the hold the pin forces relax at low pressure (the 8
-  most loaded pins lose 1.2 thresholds at 17 kPa and gain 0.9 as trained, seed 0), and both networks read that
+  most loaded pins lose 1.1 to 1.25 thresholds at 17 kPa and gain 0.9 to 1.0 at 43 kPa, seeds 0 to 2), and both networks read that
   as a softer fruit: the SNN falls to 62.1 in the last half second, the LSTM to 41.3 from the start of the hold.
   Read when the fingers stop, the SNN keeps 79.9 at 17 kPa (LSTM 65.1, baseline 63.2) for nothing on the
   training conditions (89.9 against 90.0). That is the read-out to use for the networks.
