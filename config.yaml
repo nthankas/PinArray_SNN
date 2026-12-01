@@ -1,5 +1,8 @@
 # =============================================================================
-# Pin-array gripper fruit-firmness simulation -- all parameters live here.
+# Pin-array gripper fruit-firmness simulation: gripper, fruit, closing, sensor,
+# encoding and model parameters, for both simulators. What only MuJoCo needs is
+# in mujoco_sim/config.yaml, which is loaded on top of this file under the key
+# "mujoco".
 #
 # Units: mm, N, s, N/mm unless stated otherwise.
 # Lines tagged PLACEHOLDER are guesses to be replaced with measured values.
@@ -161,7 +164,9 @@ models:
   #   travel (experiment 04).
   lstm: {hidden: 64, epochs: 150, batch_size: 48, lr: 0.001, pool: attention}   # at lr 0.003 training collapsed to a
                                                                                #   constant output
-  # The SNN values below are the best configuration found so far (experiment 05c_snn_adlif_nobias).
+  # The SNN values below are those of experiment 05c_snn_adlif_nobias (analytic simulator). The reported MuJoCo
+  # experiments (mujoco_robust_*) change the settings listed in their EXPERIMENTS.md entry; each result file
+  # holds its full config.
   # Experiment 04's SNN was neuron: lif, bias: true, init_rate: null.
   snn:
     hidden: 83                # about as many parameters as the LSTM
