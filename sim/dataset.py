@@ -18,6 +18,8 @@ def grasp_is_valid(cfg: dict, h: np.ndarray) -> bool:
     p = len(h) // 2
     if not (np.isfinite(h[:p]).any() and np.isfinite(h[p:]).any()):
         return False
+    if cfg["closing"].get("cage_gap_mm"):
+        return True
     d_stop = max(np.nanmin(h[:p]), np.nanmin(h[p:])) + cfg["closing"]["extra_travel_mm"]
     return d_stop < cfg["closing"]["open_gap_mm"] / 2.0 - 1.0
 

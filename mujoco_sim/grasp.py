@@ -107,7 +107,8 @@ def run_grasp(cfg: dict, fruit, rng_noise: np.random.Generator | None = None, on
             if i0 is None:
                 i0 = max(n - n_pre, 0)
             if d_stop is None and (contact_step[:p] >= 0).any() and (contact_step[p:] >= 0).any():
-                d_both, d_stop = d_cmd, d_cmd + c["extra_travel_mm"]
+                d_both = d_cmd                              # caged: the pins that miss the fruit end cage_gap_mm apart
+                d_stop = (c["open_gap_mm"] - c["cage_gap_mm"]) / 2.0 if c.get("cage_gap_mm") else d_cmd + c["extra_travel_mm"]
         if on_step is not None:
             on_step(model, data)
 
