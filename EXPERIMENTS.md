@@ -73,7 +73,71 @@ plain neurons with biases.
 All runs so far record commit 7e6568f with uncommitted changes; those changes were
 committed afterwards as 43ae493.
 
-## Current results: mujoco_robust and the SNN's input (2026-11-28 to 12-01)
+## Caging grasps: cage_* and cage10_* (2026-12-01 to 12-02)
+
+Scope of everything below this section: the fingers stopped 2 mm after both touched the fruit
+(`closing.extra_travel_mm`), with about 4 pins per finger in contact and 0.8 N on the fruit. That is
+the first part of a grasp, not the caging grasp of the paper. The runs in this section close until
+the fruit is caged: `closing.cage_gap_mm: 3.0`, the fingers stop when the pins that miss the fruit
+are 3 mm apart (about 14 mm past contact, about 19 pins per finger touching, median 744 samples).
+Otherwise the robust recipe (speeds 0.5 to 2 mm/s, noise and drift training, detrend 80 samples).
+The brake pressure is drawn per grasp (`mujoco.gripper.brake_pressure_range_kPa`). Seed 0 only so
+far, 450 test grasps; seeds 1 and 2 of cage10_* are running.
+
+Baseline change (a053926): with `baseline.slip_widths` the ramp fit also tries ramps that go flat
+after some travel (the pin slides against the brake). Without it the baseline assumes the force
+rises for as long as the pin is pushed and gets worse as the cage closes. cage10_* configs use
+`slip_widths: 6, n_candidates: 128`; "baseline" below is this slip-aware fit unless stated.
+
+**Brake 0 to 24 kPa per grasp (cage_lstm, cage_lstmchange, cage_snn).** Test accuracy [%], all
+pressures pooled:
+
+| travel | baseline as before | baseline slip-aware | LSTM | LSTM on changes | SNN |
+|---|---|---|---|---|---|
+| 10% | 61.1 | 62.9 | 38.4 | 42.0 | 42.2 |
+| 40% | 49.1 | 68.7 | 38.4 | 51.6 | 46.4 |
+| 80% | 44.9 | 68.7 | 38.2 | 48.2 | 49.3 |
+| 100% | 38.4 | 65.8 | 38.0 | 55.6 | 45.3 |
+
+By pressure band the slip-aware baseline is at 35 to 49% below 12 kPa (chance) and at 86 to 93%
+from 12 kPa up once 20% of the travel is done; the LSTM on changes 65 to 77% from 12 kPa up, the
+LSTM about 50%. Half of the training grasps carry no signal, and the networks do not learn the
+rest well. Training minutes: LSTM on changes 13, LSTM 46, SNN 289.
+
+**Brake 10 to 24 kPa per grasp (cage10_lstm, cage10_lstmchange, cage10_snn).** Test accuracy [%]:
+
+| travel | baseline | LSTM | LSTM on changes | SNN |
+|---|---|---|---|---|
+| 5% | 70.2 | 64.4 | 73.6 | 68.4 |
+| 10% | 77.6 | 69.1 | 75.6 | 77.1 |
+| 20% | 81.6 | 69.3 | 80.4 | 81.3 |
+| 40% | 84.4 | 68.7 | 82.4 | 79.8 |
+| 60% | 83.6 | 68.7 | 84.4 | 79.1 |
+| 80% | 84.7 | 69.1 | 84.2 | 81.3 |
+| 100% | 81.6 | 66.2 | 82.2 | 80.0 |
+
+**Fixed brake pressures, the cage10_* models and the baseline with thresholds from the 10 to 24 kPa
+train split, nothing refitted** (`test_cage_<p>kPa_seed0.npz`, the fruits of the test split).
+Accuracy [%] at 40% travel / when the fingers stop; peak force on the fruit, mean / 95th percentile:
+
+| brake [kPa] | peak force [N] | baseline | LSTM | LSTM on changes | SNN |
+|---|---|---|---|---|---|
+| 0 (free) and 4 | 0.18 / 0.23 | 36.0 / 36.0 | 35.8 / 35.8 | 35.3 / 34.2 | 35.8 / 35.8 |
+| 7 | 0.97 / 1.32 | 35.3 / 35.1 | 35.8 / 35.8 | 35.3 / 36.7 | 35.8 / 35.8 |
+| 10 | 1.71 / 2.38 | 46.0 / 44.0 | 36.0 / 35.6 | 48.4 / 51.8 | 42.4 / 41.1 |
+| 11 | 1.95 / 2.73 | 54.0 / 50.9 | 36.0 / 35.6 | 55.8 / 58.2 | 49.6 / 46.7 |
+| 14 | 3.99 / 5.94 | 88.2 / 87.6 | 63.3 / 59.6 | 84.0 / 83.3 | 84.7 / 85.3 |
+| 17 | 5.75 / 9.07 | 86.4 / 88.9 | 80.7 / 78.2 | 88.9 / 84.9 | 84.4 / 86.2 |
+| 24 | 8.43 / 14.64 | 89.8 / 90.4 | 81.3 / 77.6 | 85.8 / 82.4 | 84.9 / 86.4 |
+| 43 (not trained) | 13.55 / 27.89 | 90.4 / 90.4 | 56.9 / 61.3 | 74.0 / 73.3 | 84.9 / 86.4 |
+
+Reading: up to 7 kPa nothing can be read (the pin slides before the spring force exceeds the
+0.11 N sensor noise); 10 to 11 kPa is partly readable; from 14 kPa every method except the LSTM is
+at 84 to 90%, at 4 N on the fruit (bruise limit 8 N). More pressure adds force, not accuracy. At
+43 kPa, outside the trained range, the SNN keeps its accuracy and both LSTMs lose 10 to 25 points.
+One seed: differences under about 4 points are not established.
+
+## Earlier results on a 2 mm squeeze: mujoco_robust and the SNN's input (2026-11-28 to 12-01)
 
 The reported results are the batch-24 runs, 5 seeds each: `mujoco_robust_change24` (SNN), `mujoco_robust_lstm` (LSTM)
 and `mujoco_robust_lstmchange` (LSTM on the SNN's input). Their tables are in the three subsections headed "Reported".
