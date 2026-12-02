@@ -11,8 +11,11 @@ from sim.config import load_config as load_root_config
 
 def load_config(path: str | Path | None = None) -> dict:
     cfg = load_root_config(path)
+    override = cfg.get("mujoco") or {}                      # a root config may set mujoco.<section>.<key>
     with open(Path(__file__).resolve().parent / "config.yaml", "r", encoding="utf-8") as f:
         cfg["mujoco"] = yaml.safe_load(f)
+    for section, values in override.items():
+        cfg["mujoco"][section].update(values)
     return cfg
 
 
