@@ -59,6 +59,10 @@ def estimate_pins(X: np.ndarray, cut_idx: np.ndarray, k_s: float, noise_sigma: f
     n_cand = int(bcfg["n_candidates"])
     k_eff_cap = k_s * bcfg["k_f_cap_rel"] / (1.0 + bcfg["k_f_cap_rel"])
     frac = np.linspace(0.0, 1.0, n_cand, endpoint=False)
+    # Ramp lengths tried [mm]. inf: the force rises for as long as the pin is pushed. The others: it goes flat after
+    # that much travel, because the pin slides against the brake; the slope then comes from the rise alone.
+    k = int(bcfg.get("slip_widths", 0))
+    widths = np.r_[np.inf, np.geomspace(0.15, 8.0, k)] if k else np.array([np.inf])
     k_f, travel = np.full((n, n_ch - 1), np.nan), np.full((n, n_ch - 1), np.nan)
     time_idx = np.arange(t_max)
     for s in range(0, n, chunk):
@@ -74,33 +78,40 @@ def estimate_pins(X: np.ndarray, cut_idx: np.ndarray, k_s: float, noise_sigma: f
         # 1. ramp fit over a grid of candidate contact travels, with the time trend removed from
         # ramps and readings so that a ramp only counts for what a straight line cannot explain
         h_grid = d[:, :1] + span[:, None] * frac[None, :]              # [n, H]
-        basis = np.clip(d[:, None, :] - h_grid[:, :, None], 0.0, None) * w[:, None, :]    # [n, H, T]
-        b_mean = basis.sum(axis=2) / n_w[:, None]
-        s_bb = (basis * basis).sum(axis=2) - n_w[:, None] * b_mean ** 2
         dh = (span / n_cand)[:, None]
         dd = d[:, :, None]
         fw = force * w[:, :, None]
         f_mean = fw.sum(axis=1) / n_w[:, None]
-        s_bf = basis @ fw - n_w[:, None, None] * b_mean[:, :, None] * f_mean[:, None, :]      # [n, H, P]
         t_rel = time_idx[None, :] - (w * time_idx).sum(axis=1, keepdims=True) / n_w[:, None]
         tw = t_rel * w
         t_ss = (tw * tw).sum(axis=1)
-        b_t = (basis * tw[:, None, :]).sum(axis=2)
         f_t = np.einsum("ntp,nt->np", fw, tw)
-        s_bf = s_bf - b_t[:, :, None] * f_t[:, None, :] / t_ss[:, None, None]
-        s_bb = s_bb - b_t ** 2 / t_ss[:, None]
-        with np.errstate(divide="ignore", invalid="ignore"):
-            score = np.where(s_bf > 0, s_bf ** 2 / s_bb[:, :, None], 0.0)      # drop in squared error
-        score = np.nan_to_num(score)
-        best = score.argmax(axis=1)                                    # [n, P]
-        best_score = np.take_along_axis(score, best[:, None, :], axis=1)[:, 0, :]
+        best_score = np.full(f_t.shape, -1.0)
+        h0, width, a_joint, b_t0 = (np.zeros(f_t.shape) for _ in range(4))
+        for length in widths:
+            basis = np.clip(d[:, None, :] - h_grid[:, :, None], 0.0, length) * w[:, None, :]    # [n, H, T]
+            b_mean = basis.sum(axis=2) / n_w[:, None]
+            s_bb = (basis * basis).sum(axis=2) - n_w[:, None] * b_mean ** 2
+            s_bf = basis @ fw - n_w[:, None, None] * b_mean[:, :, None] * f_mean[:, None, :]      # [n, H, P]
+            b_t = (basis * tw[:, None, :]).sum(axis=2)
+            s_bf = s_bf - b_t[:, :, None] * f_t[:, None, :] / t_ss[:, None, None]
+            s_bb = s_bb - b_t ** 2 / t_ss[:, None]
+            with np.errstate(divide="ignore", invalid="ignore"):
+                score = np.where(s_bf > 0, s_bf ** 2 / s_bb[:, :, None], 0.0)      # drop in squared error
+                score = np.nan_to_num(score)
+                best = score.argmax(axis=1)                                # [n, P]
+                sc = np.take_along_axis(score, best[:, None, :], axis=1)[:, 0, :]
+                a = np.take_along_axis(s_bf, best[:, None, :], axis=1)[:, 0, :] / np.take_along_axis(s_bb, best, axis=1)
+            new = sc > best_score
+            best_score = np.where(new, sc, best_score)
+            h0 = np.where(new, np.take_along_axis(h_grid, best, axis=1), h0)
+            a_joint, width = np.where(new, a, a_joint), np.where(new, length, width)
+            b_t0 = np.where(new, np.take_along_axis(b_t, best, axis=1), b_t0)
         strength = np.sqrt(best_score) / max(noise_sigma, 1e-12)
-        h0 = np.take_along_axis(h_grid, best, axis=1)
         with np.errstate(divide="ignore", invalid="ignore"):
-            a_joint = np.take_along_axis(s_bf, best[:, None, :], axis=1)[:, 0, :] / np.take_along_axis(s_bb, best, axis=1)
-            rate = _bounded((f_t - a_joint * np.take_along_axis(b_t, best, axis=1)) / t_ss[:, None])
+            rate = _bounded((f_t - a_joint * b_t0) / t_ss[:, None])
         before = w[:, :, None] * (dd < (h0 - dh)[:, None, :])
-        after = w[:, :, None] * (dd > (h0 + dh)[:, None, :])
+        after = w[:, :, None] * (dd > (h0 + dh)[:, None, :]) * (dd < (h0 + width - dh)[:, None, :])
         dc = d - d_cut[:, None]                                        # 0 at the cut
         n_before = before.sum(axis=1)
         s0 = after.sum(axis=1)
@@ -119,7 +130,7 @@ def estimate_pins(X: np.ndarray, cut_idx: np.ndarray, k_s: float, noise_sigma: f
                 slope = (s0 * sdf - sd * sf) / den
                 trav = (sf / s0 - zero) / slope - sd / s0              # = d_cut - h_i
             h_i = np.nan_to_num(d_cut[:, None] - trav, nan=np.inf, posinf=np.inf, neginf=np.inf)
-            ramp = np.clip(dd - h_i[:, None, :], 0.0, None) * w[:, :, None]           # [n, T, P]
+            ramp = np.clip(dd - h_i[:, None, :], 0.0, width[:, None, :]) * w[:, :, None]           # [n, T, P]
             r_mean = ramp.sum(axis=1) / n_w[:, None]
             r_t = np.einsum("ntp,nt->np", ramp, tw)
             with np.errstate(divide="ignore", invalid="ignore"):
@@ -132,7 +143,7 @@ def estimate_pins(X: np.ndarray, cut_idx: np.ndarray, k_s: float, noise_sigma: f
                   & (den > 0) & (slope > 0) & (trav >= bcfg["min_travel_mm"]))
             kf = invert_series(k_s, np.minimum(slope, k_eff_cap))
         k_f[sl] = np.where(ok, kf, np.nan)
-        travel[sl] = np.where(ok, trav, np.nan)
+        travel[sl] = np.where(ok, np.minimum(trav, width), np.nan)
     return k_f, travel
 
 
