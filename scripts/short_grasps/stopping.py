@@ -10,7 +10,7 @@ import torch
 
 from analysis.robustness import Evaluator
 from analysis.runs import load_pair
-from baselines.physics import classify, fit_thresholds, peak_force_at, travel_cut_indices
+from models.physics import classify, fit_thresholds, peak_force_at, travel_cut_indices
 from models.data import lstm_inputs, snn_inputs, travel_steps
 from models.train import predict
 from sim.config import resolve

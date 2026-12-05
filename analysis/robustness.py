@@ -15,7 +15,7 @@ import torch
 
 from analysis.report import save, table
 from analysis.runs import load_pair, run_dataset
-from baselines.physics import classify, estimate_pins, fit_thresholds, fruit_stiffness, stiffness_order, travel_cut_indices
+from models.physics import classify, estimate_pins, fit_thresholds, fruit_stiffness, stiffness_order, travel_cut_indices
 from models.data import lstm_inputs, snn_inputs, travel_steps
 from models.nets import load_model
 from models.train import predict

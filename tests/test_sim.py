@@ -4,8 +4,8 @@ import copy
 import numpy as np
 import pytest
 
-from baselines.physics import estimate_pins, fruit_stiffness, run_baseline, travel_cut_indices
-from encoding.delta import delta_encode, encode_grasps, smooth_causal
+from models.physics import estimate_pins, fruit_stiffness, run_baseline, travel_cut_indices
+from models.encoding import delta_encode, encode_grasps, smooth_causal
 from sim.config import load_config
 from sim.contact import closing_profile, contact_travel, pin_response_elastic, pin_response_kelvin_voigt, series_stiffness
 from sim.dataset import generate_dataset, ripeness_class, simulate_grasp

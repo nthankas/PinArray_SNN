@@ -2,7 +2,8 @@
 (models/operations.py) and 45 nm figures (analysis/energy.py). The SNN is counted event-driven. With the changes
 input its first layer gets 2 analog values per pin and step, counted as multiply-adds every step instead of one
 addition per input spike. A model that steps by travel takes fewer steps per grasp. Test grasps, CPU.
-Writes outputs/short_grasps/energy_inputs.json. Usage: python -m scripts.short_grasps.energy_inputs <seed>..."""
+Writes outputs/short_grasps/energy_inputs.json; with "batch24" first, the batch-24 pair and energy_inputs24.json.
+Usage: python -m scripts.short_grasps.energy_inputs [batch24] <seed>..."""
 import json, sys, numpy as np, torch
 torch.set_num_threads(4)
 from analysis.energy import totals
@@ -12,10 +13,12 @@ from models.nets import load_model
 from models.operations import lstm_operations, snn_operations_events
 
 D = "outputs/short_grasps/"
-RUNS = [("LSTM, readings", "earlier/mujoco_robust_lstm48/lstm"), ("SNN, time-step spikes", "earlier/mujoco_robust/snn"),
-        ("SNN, travel-step spikes", "earlier/mujoco_robust_travel/snn"), ("SNN, changes per travel step", "earlier/mujoco_robust_change/snn")]
+args = sys.argv[1:]; b24 = args[:1] == ["batch24"]; seeds = args[b24:]
+RUNS = ([("LSTM, readings", "mujoco_robust_lstm/lstm"), ("SNN, changes per travel step", "mujoco_robust_change24/snn")] if b24 else
+        [("LSTM, readings", "earlier/mujoco_robust_lstm48/lstm"), ("SNN, time-step spikes", "earlier/mujoco_robust/snn"),
+         ("SNN, travel-step spikes", "earlier/mujoco_robust_travel/snn"), ("SNN, changes per travel step", "earlier/mujoco_robust_change/snn")])
 rows = {}
-for seed in map(int, sys.argv[1:]):
+for seed in map(int, seeds):
     for label, spec in RUNS:
         run, = load_runs("outputs/experiments", spec, [seed], weights=True)
         cfg, kind = run["config"], spec.split("/")[1]
@@ -54,7 +57,7 @@ for seed in map(int, sys.argv[1:]):
         rows.setdefault(label, []).append(entry)
         print(seed, label, {k: round(v, 3) for k, v in entry.items()}, flush=True)
 mean = {label: {k: float(np.mean([e[k] for e in es])) for k in es[0]} for label, es in rows.items()}
-json.dump({"seeds": sys.argv[1:], "mean": mean, "per_seed": rows}, open(D + "energy_inputs.json", "w"), indent=1)
+json.dump({"seeds": seeds, "mean": mean, "per_seed": rows}, open(D + ("energy_inputs24.json" if b24 else "energy_inputs.json"), "w"), indent=1)
 ref = mean["LSTM, readings"]
 print("\nmean over seeds: nJ per step | steps per grasp | uJ per grasp | LSTM / this (per step, per grasp)")
 for label, m in mean.items():

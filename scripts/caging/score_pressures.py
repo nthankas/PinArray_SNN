@@ -5,7 +5,7 @@ test accuracy of the slip-aware formula (thresholds from the 10-24 kPa train spl
 import json, sys, numpy as np, torch
 from pathlib import Path
 from analysis.cross_sim import match_rows
-from baselines.physics import classify, estimate_pins, fit_thresholds, fruit_stiffness, peak_force_at, stiffness_order, travel_cut_indices
+from models.physics import classify, estimate_pins, fit_thresholds, fruit_stiffness, peak_force_at, stiffness_order, travel_cut_indices
 from models.data import cut_table, lstm_inputs, snn_inputs
 from models.nets import load_model
 from models.train import predict

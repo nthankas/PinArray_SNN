@@ -5,7 +5,7 @@ import mujoco
 import numpy as np
 import pytest
 
-from baselines.physics import travel_cut_indices
+from models.physics import travel_cut_indices
 from mujoco_sim import flex_fruit as ff
 from mujoco_sim.config import load_config
 from mujoco_sim.contact_fruit import ContactFruit

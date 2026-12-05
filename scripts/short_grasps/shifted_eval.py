@@ -6,7 +6,7 @@ import copy, json, sys, numpy as np, torch
 from analysis.runs import load_pair
 from analysis.robustness import Evaluator
 from analysis.cross_sim import match_rows
-from baselines.physics import travel_cut_indices
+from models.physics import travel_cut_indices
 from sim.config import resolve
 from sim.dataset import load_dataset, sensor_part
 seed = int(sys.argv[1]); exp = sys.argv[2] if len(sys.argv) > 2 else 'mujoco_robust_change24'

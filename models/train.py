@@ -17,7 +17,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from baselines.physics import peak_force_at, run_baseline, travel_cut_indices
+from .physics import peak_force_at, run_baseline, travel_cut_indices
 from sim.config import ROOT
 from sim.dataset import generate_dataset, ripeness_class, sensor_part
 

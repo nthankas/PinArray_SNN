@@ -4,7 +4,7 @@ Usage: python -m scripts.caging.error_by_class <seed>'''
 import sys, numpy as np, torch
 from pathlib import Path
 from analysis.cross_sim import match_rows
-from baselines.physics import travel_cut_indices
+from models.physics import travel_cut_indices
 from models.data import cut_table, lstm_inputs, snn_inputs
 from models.nets import load_model
 from models.train import predict

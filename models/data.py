@@ -8,8 +8,8 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from baselines.physics import estimate_pins, fruit_stiffness, travel_cut_indices
-from encoding.delta import change_inputs, encode_grasps
+from .physics import estimate_pins, fruit_stiffness, travel_cut_indices
+from .encoding import change_inputs, encode_grasps
 
 
 def detrended(X: np.ndarray, cfg: dict) -> np.ndarray:

@@ -7,7 +7,7 @@ import copy, json, sys, numpy as np, torch
 from analysis.runs import load_pair, load_runs
 from analysis.robustness import Evaluator
 from analysis.cross_sim import match_rows
-from baselines.physics import travel_cut_indices
+from models.physics import travel_cut_indices
 from models.data import snn_inputs, travel_steps
 from models.nets import load_model
 from models.train import predict

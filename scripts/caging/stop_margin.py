@@ -5,7 +5,7 @@ and mean peak force on the fruit at the decision. CPU. Writes outputs/caging/sto
 Usage: python -m scripts.caging.stop_margin <seed> [formula]'''
 import json, sys, numpy as np, torch
 from pathlib import Path
-from baselines.physics import estimate_pins, fit_thresholds, fruit_stiffness, peak_force_at, stiffness_order, travel_cut_indices
+from models.physics import estimate_pins, fit_thresholds, fruit_stiffness, peak_force_at, stiffness_order, travel_cut_indices
 from models.data import cut_table, lstm_inputs, snn_inputs
 from models.nets import load_model
 from models.train import predict

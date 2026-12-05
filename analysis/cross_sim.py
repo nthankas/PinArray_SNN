@@ -15,7 +15,7 @@ import yaml
 from analysis.report import save, table
 from analysis.robustness import METHODS, METRICS, STYLE, Evaluator, used
 from analysis.runs import load_pair
-from baselines.physics import travel_cut_indices
+from models.physics import travel_cut_indices
 from sim.config import resolve
 from sim.dataset import load_dataset
 from sim.plotstyle import apply_style, plt
