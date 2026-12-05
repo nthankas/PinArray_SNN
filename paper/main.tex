@@ -1,0 +1,679 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{cite}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\ks}{k_s}
+\newcommand{\kf}{k_f}
+\newcommand{\keff}{k_{\mathrm{eff}}}
+\newcommand{\Fb}{F_b}
+
+\begin{document}
+
+\title{Spiking, Recurrent and Physics-Based Estimation of Fruit Ripeness From a Pin-Array Gripper at Low Grasp Force}
+
+\author{\IEEEauthorblockN{Nikhil Thankasala}
+\IEEEauthorblockA{Department of Electrical and Computer Engineering\\
+University of California, Santa Cruz\\
+ECE 210 final project, December 2026}}
+
+\maketitle
+
+\begin{abstract}
+A pin-array gripper cages a fruit with 50 sliding pins that are held by a pneumatic brake. With a force sensor on
+each pin tip, the slope of force against finger travel depends on the firmness of the fruit. We compare three ways
+to turn the 50 force signals of one simulated grasp into a ripeness class (unripe, ripe, overripe): a closed-form
+physics formula, a long short-term memory network (LSTM), and a spiking neural network (SNN) of the same size.
+The brake pressure sets the force on the fruit, so we ask how low it can go. Below about 12\,kPa no method works,
+because a pin slides before its force exceeds the sensor noise. From 14 to 17\,kPa the formula, the SNN and an
+LSTM given the SNN's input reach 84 to 92\% (chance 33\%) at 3 to 6\,N on the fruit, and more pressure adds force
+but not accuracy. An LSTM on raw readings is 10 to 30 points worse when the brake pressure varies. A control
+experiment shows that this gap comes from the input code and not from the spiking neurons: the SNN's input is
+the change of force per step of finger travel, which is the stiffness-dependent slope itself and does not depend
+on brake pressure, closing speed or sample rate. At a brake pressure outside the trained range the SNN keeps 84\% where the LSTM on the same input falls to 74\%
+(4 of 4 seeds). An LSTM with dropout and more weight decay reaches 83\%, although one of five such runs did not
+converge, so the SNN's advantage there is reliability and not accuracy; the cause of the LSTM's drop is a
+hypothesis. The SNN is also estimated to need 11 times less energy on event-driven
+hardware. All results are from simulation.
+\end{abstract}
+
+\begin{IEEEkeywords}
+tactile sensing, spiking neural networks, fruit firmness, soft grasping, pin-array gripper
+\end{IEEEkeywords}
+
+\section{Introduction}
+Soft fruit has to be picked without bruising it, and not every fruit on the plant is worth picking. A strawberry
+bruises at around 8\,N of squeeze \cite{ansar}, and its firmness falls as it ripens \cite{wur}. Color, the usual
+ripeness cue, can be hidden by leaves and does not show whether a fruit is overripe. A person checks by feel.
+
+The pin-array gripper of Huh et al.\ \cite{huh_pin} holds an object with two fingers of $5\times5$ steel pins.
+The pins slide back as the fingers close, so they take the shape of the object, and a pneumatic brake sets how
+hard each pin resists. The gripper has no sensing yet. The lab is adding a small spring with a capacitive readout
+to each pin tip, so each pin will report the force on it. While the brake holds a pin, the spring and the fruit
+are two springs in series, and the force rises with finger travel at a rate that depends on the fruit's firmness.
+
+This paper asks which method best reads ripeness from those 50 signals during one grasp, and how little force
+the grasp can apply. A spiking neural network (SNN) is a candidate for running on the gripper, because
+event-driven hardware computes only when a spike arrives \cite{eshraghian}; the lab has already read another
+tactile sensor with an SNN \cite{huh_spikes}. Whether that saving costs accuracy on this task is the open
+question. We compare an SNN, an LSTM \cite{lstm} with the same number of weights, and a physics
+formula that needs no training. The contributions are:
+\begin{enumerate}
+\item a simulation of the sensing pin array with the measured brake characteristic of \cite{huh_pin}, and a
+dataset of caging grasps in which the brake pressure varies from grasp to grasp;
+\item a like-for-like comparison of the three methods at eight points through the grasp and at ten brake
+pressures, with the force on the fruit at each;
+\item a control (an LSTM on the SNN's input) and an error analysis that explain why the SNN is more accurate
+than the usual LSTM when the brake pressure varies;
+\item the finding that the SNN keeps its accuracy at a brake pressure outside the trained range where both LSTMs
+do not, with a hypothesis for the cause and a test with a regularized LSTM;
+\item a lower limit on the brake pressure that follows from the sensor noise.
+\end{enumerate}
+
+\section{Related Work}
+Fruit firmness has been measured by touch with other grippers. Lin et al.\ \cite{lin} watched a soft finger
+deform with a camera and graded tomatoes and nectarines with 82 to 85\% accuracy. Du et al.\ \cite{du} pulsed the
+grip of a soft actuator with magnetic touch sensing. Yuan et al.\ \cite{yuan} estimated hardness with a GelSight
+sensor, with a model limited to hemispherical objects. These press a fixed sensing surface into the
+fruit. The pin array conforms to the fruit first, so each pin measures a local stiffness.
+
+SNNs are trained like other recurrent networks once the spike is given a surrogate gradient
+\cite{neftci,eshraghian}. Their case rests on energy: on event-driven hardware the cost follows the number of
+spikes \cite{eshraghian}, although such estimates favor SNNs \cite{dampfhoffer}. Adaptive neurons improve SNNs on
+temporal tasks \cite{baronig}. Delta (send-on-delta) encoding sends an event when a signal has changed by a set
+amount \cite{sod} and suits signals that are mostly still.
+
+\section{Method}
+\subsection{One pin}
+Fig.~\ref{fig:grasp} shows a simulated grasp. Let $d$ be the finger travel and $h_i$ the travel at which pin $i$
+touches the fruit. The tip spring (stiffness $\ks=0.5$\,N/mm) compresses by $x_i$ and the fruit dents by
+$\delta_i$ with local stiffness $k_{f,i}$. While the brake holds the pin,
+\begin{equation}
+d-h_i=x_i+\delta_i,\qquad F_i=\ks x_i=k_{f,i}\,\delta_i ,
+\label{eq:series}
+\end{equation}
+so the force the sensor reads rises linearly with travel:
+\begin{equation}
+\frac{dF_i}{dd}=\keff=\frac{\ks\,k_{f,i}}{\ks+k_{f,i}} .
+\label{eq:keff}
+\end{equation}
+A firm fruit gives a steep ramp and a soft fruit a shallow one (Fig.~\ref{fig:ramp}). The brake holds the pin only
+up to a force $\Fb(p)$ that grows with the air pressure $p$. When $F_i$ reaches $\Fb$ the pin slides and the
+force stays flat. The ramp therefore ends after a travel
+\begin{equation}
+d_b=\Fb\left(\frac{1}{\ks}+\frac{1}{\kf}\right),
+\label{eq:db}
+\end{equation}
+and the brake pressure changes the height and length of the ramp but not its slope. Inverting \eqref{eq:keff}
+gives the fruit stiffness,
+\begin{equation}
+\kf=\frac{\ks\,\keff}{\ks-\keff},\qquad
+\frac{d\kf}{\kf}=\left(1+\frac{\kf}{\ks}\right)\frac{d\keff}{\keff},
+\label{eq:invert}
+\end{equation}
+so a relative error in the measured slope is multiplied by $1+\kf/\ks$: by 1.15 for the softest fruit here and by 4
+for the firmest. Firm fruit is the hard case for every method.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.8\columnwidth]{figures/cage_grasp_closeup.png}
+\caption{A simulated caging grasp in MuJoCo. Two fingers of $5\times5$ pins close on the fruit; pins that touch it
+are pushed back against the brake.}
+\label{fig:grasp}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.9\columnwidth]{figures/one_pin_ramp.png}
+\caption{Force on one pin against finger travel, without noise. The slope depends on the fruit; the brake
+pressure sets where the ramp ends.}
+\label{fig:ramp}
+\end{figure}
+
+\subsection{Simulation}
+The gripper is modeled in MuJoCo \cite{mujoco}. Each pin is a body on a sliding joint whose only resistance is dry
+friction, which is the brake, and the tip sits on a second sliding joint with stiffness $\ks$. The friction limit
+is set every 1\,ms from the brake pressure by linear interpolation of the pressure-force curve measured by Huh
+et al.\ \cite{huh_pin}; for example $\Fb=0.11$\,N at 10\,kPa, 0.27\,N at 14\,kPa, 0.70\,N at 24\,kPa and 1.5\,N
+at 43\,kPa. The limit to start a pin moving is higher than the limit to keep it from creeping, and during a hold
+the model relaxes from the first to the second with a time constant of 0.5\,s. That time constant and the 0.2\,s
+lag of the pressure are assumptions, not measurements.
+
+The fruit is a rigid tapered body, 27 to 38\,mm wide, on a compliant contact whose stiffness per pin is the
+fruit's stiffness $\kf$ with 5\% variation between pins. Forty percent of the fruits carry one or two soft spots.
+$\kf$ is drawn log-uniformly from 0.075 to 1.5\,N/mm and gives the class: overripe below 0.205\,N/mm, ripe up to
+0.55\,N/mm, unripe above. The range is centered on the tip spring, $\kf/\ks$ from 0.15 to 3, where
+\eqref{eq:invert} is best conditioned, and the two boundaries split it into three equally likely classes. They
+are not measured ripeness boundaries of a cultivar; the methods only need the boundaries as numbers, and they
+would be replaced by measured ones. The fingers close at a speed drawn from 0.5 to 2\,mm/s until the pins that miss the
+fruit are 3\,mm apart (about 14\,mm after contact, with about 19 pins per finger touching), then hold for 1\,s.
+
+Each sensor is read at 40\,Hz with white noise of standard deviation $\sigma=0.11$\,N, a constant offset
+(standard deviation 0.7\,N) and a slow drift (0.03\,N/s). The noise level was taken from recordings of the
+lab's capacitive prototype; the conversion from counts to newtons is uncertain.
+
+\subsection{Dataset and metric}
+One dataset has 3000 grasps: 2100 for training, 450 for validation and 450 for testing. The test fruits have
+sizes and positions outside the training ranges. A seed fixes the dataset, the split and the network
+initialization. Results are means over seeds, with the standard deviation over seeds after a $\pm$ sign; for a
+difference between two methods we give the mean and standard deviation of the per-seed difference and the number
+of seeds on which the first method is ahead.
+
+Two protocols are used, and every table names its own.
+\emph{Caging grasps} are the main protocol: the full grasp described above, with the brake pressure drawn per
+grasp from 10 to 24\,kPa (4 seeds) or 10 to 43\,kPa (3 seeds). They answer the questions about brake pressure
+and force.
+\emph{Short grasps} are an earlier protocol with the same gripper, sensor, fruits and networks: the fingers
+stop 2\,mm after contact and the brake is fixed at 43\,kPa in training (5 seeds). At that pressure no pin slides
+within 2\,mm, so the brake plays no part unless the pressure is lowered at test time. The short grasps have more
+seeds and more test conditions (noise, sample rate, speed, spring constant, a deformable fruit), so they are
+used for robustness and energy. Conclusions that appear under both protocols are marked as such.
+
+Every method outputs an estimate of $\kf$, and the class follows from the two cutoffs above. The metric is the
+share of the 450 test fruits whose class is correct (chance 33\%; one fruit is 0.22 points). To measure how early
+a method decides, it is read using only the data up to 5, 10, 20, 40, 60 or 80\% of the finger travel after both
+fingers touch, when the fingers stop, and at the end of the hold. We also report the mean peak force on the
+fruit up to each point, which is what a gentler grasp has to reduce.
+
+\subsection{Physics formula}
+The formula needs no training. For each pin it fits
+$F_i(t)=b_i+a_i\max(d-h_i,0)+c_i t$ by least squares over a grid of contact travels $h_i$; $b_i$ is the offset,
+$c_i$ the drift and $a_i$ the slope $\keff$. A pin counts as touching if its ramp is 4$\sigma$ strong. Candidate
+ramps that go flat after some travel are also tried, which handles the sliding pin. Each slope is turned into a
+stiffness with \eqref{eq:invert}, the fruit's stiffness is the travel-weighted mean over pins, and two thresholds
+fitted on the training grasps give the class.
+
+\subsection{Networks}
+Both networks share one layout (Fig.~\ref{fig:networks}), so the comparison is between the neuron models and the inputs. The same small
+recurrent network runs on every pin with shared weights and sees that pin's signal and the finger travel. The pin
+outputs are pooled by attention (a weighted mean with learned weights), and a readout gives the standardized
+$\log\kf$ at every step. Sharing weights over pins lets the networks cope with fruit positions they were not
+trained on.
+
+\emph{LSTM.} One LSTM layer of 64 units and a two-layer head; 21\,698 weights. Its usual input is the reading of
+each pin, zeroed on the first second and divided by 0.5\,N, at every 40\,Hz sample.
+
+\emph{SNN.} Three layers of 83 leaky integrate-and-fire neurons, the second recurrent, and a leaky integrator
+without threshold as output; 21\,998 weights. Neuron $j$ has potential $U_j$, spike $S_j$ and a slower adaptation
+variable $W_j$ \cite{baronig}:
+\begin{align}
+U_j[t]&=\beta_j U_j[t-1]+I_j[t]-\theta S_j[t-1]-(1-\beta_j)W_j[t-1],\nonumber\\
+S_j[t]&=\Theta\!\left(U_j[t]-\theta\right),\label{eq:lif}\\
+W_j[t]&=\rho_j W_j[t-1]+(1-\rho_j)\left(a_jU_j[t]+b_jS_j[t]\right),\nonumber
+\end{align}
+where $I_j$ is the weighted input, $\theta=1$ the threshold, $\Theta$ the step function, and the decays
+$\beta_j,\rho_j$ and gains $a_j,b_j$ are learned. The step has no gradient, so the backward pass uses the
+fast-sigmoid surrogate $\partial S/\partial U=1/(1+10|U-\theta|)^2$ \cite{neftci}. The neuron is written out in
+PyTorch and tested to match \texttt{snntorch.Leaky} \cite{eshraghian}, which was several times slower when
+called at every step.
+
+\subsection{The SNN's input}
+\label{sec:input}
+The SNN does not get the readings. Each reading is smoothed with a causal 8-sample mean, and the network takes
+one step per $\Delta d=0.05$\,mm of finger travel instead of one per sample. Its input for pin $i$ at step $n$ is
+the change since the last step in units of the spike threshold $\theta_F=0.25\sigma$ of a delta encoder
+\cite{sod}:
+\begin{equation}
+x_i[n]=\frac{\bar F_i[n]-\bar F_i[n-1]}{\theta_F}.
+\label{eq:change}
+\end{equation}
+This is the delta encoder without its threshold. With the threshold (true input spikes) the SNN was 1 to 2 points
+less accurate in an earlier experiment, so the changes are fed as input current. During a ramp, \eqref{eq:keff} gives
+\begin{equation}
+x_i[n]=\frac{\keff\,\Delta d}{\theta_F}+\text{noise},
+\label{eq:slopeinput}
+\end{equation}
+a constant that is the quantity of interest. It does not contain the closing speed, the sample rate, the sensor
+offset or the brake pressure; the brake only decides at which step $x_i$ returns to zero. With raw readings per
+sample the same slope appears as $\keff v/f_s$ per sample, mixed with the speed $v$ and sample rate $f_s$, on top
+of a level that depends on $\Fb$. To separate the input from the neuron we also train the LSTM on
+\eqref{eq:change} (``LSTM on the SNN's input'').
+
+\subsection{Training}
+Both networks are trained for 150 epochs with AdamW (learning rate $10^{-3}$, one-cycle schedule, weight decay
+$10^{-4}$, gradient norm clipped at 1) and batches of 24 grasps. The loss is the smooth-L1 error of the
+standardized $\log\kf$ (natural logarithm), averaged over seven of the read-out points (all but the stop), so a network is rewarded for being right early.
+Training grasps get 1 to 2.5 times the sensor noise and 0 to 6 times the drift, and the pins are permuted by the
+8 symmetries of the two fingers. The weights with the lowest validation loss are kept
+(Fig.~\ref{fig:loss}). Every choice between variants was made on validation loss; test accuracy was never used to
+choose.
+
+\emph{Variants tried.} The settings above are the end of a sequence. Without noise augmentation the SNN fell to
+51 to 65\% at twice the sensor noise; with it, it keeps 80\%. Batches of 48 instead of 24 moved the SNN by up to 3
+points early in the grasp and not at the end. The hidden sizes, learning rate and number of layers were not
+searched; they were set once so that the two networks have the same number of weights.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/networks.pdf}
+\caption{The two networks. The recurrent part runs on each pin with shared weights; attention pooling combines
+the pins. In the SNN the layers exchange spikes and a third spiking layer follows the pooling. The LSTM on
+readings has the same layout with the reading and the travel per sample as input.}
+\label{fig:networks}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/loss.pdf}
+\caption{Training loss (thin lines) and validation loss (thick lines) of the three networks (seed 0, brake 10 to 43\,kPa). Both networks on the
+SNN's input reach a lower validation loss than the LSTM on readings.}
+\label{fig:loss}
+\end{figure}
+
+\section{Results}
+\subsection{Accuracy through the grasp}
+Table~\ref{tab:travel} and Fig.~\ref{fig:travel} give the test accuracy when each grasp draws its brake pressure
+from 10 to 43\,kPa. The formula reaches 89\% by 40\% of the travel. The LSTM on readings stays at 78\%. The same
+LSTM on the SNN's input matches the formula and is ahead of it by 5 points at 5\% of the travel. The SNN (one
+seed in this setting) starts 3 to 12 points lower and reaches the same level from 40\% on.
+
+The formula loses 8 points in the hold (``end''). During the hold the brake relaxes toward its lower limit, the
+pin forces fall, and a fit that includes those samples reads a softer fruit. Reading when the fingers stop avoids
+this.
+
+\begin{table}[t]
+\caption{Test accuracy [\%] through the grasp, brake pressure 10 to 43\,kPa per grasp. Mean over seeds (number in
+brackets); the standard deviation over seeds is 1 to 4 points.}
+\label{tab:travel}
+\centering
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Finger travel [\%] & 5 & 10 & 20 & 40 & 60 & 80 & end\\
+\midrule
+Physics formula (3) & 74.6 & 81.6 & 86.1 & 89.3 & 89.5 & 89.0 & 80.8\\
+LSTM, readings (3) & 73.7 & 77.6 & 78.7 & 78.7 & 78.1 & 78.6 & 81.0\\
+LSTM, SNN's input (3) & 79.9 & 83.6 & 86.7 & 88.2 & 89.1 & 89.7 & 87.8\\
+\quad + told the pressure (3) & 82.0 & 85.7 & 89.4 & 91.4 & 91.5 & 90.9 & 90.4\\
+SNN (1) & 67.6 & 77.3 & 83.6 & 88.4 & 89.6 & 91.1 & 87.3\\
+SNN, extended (2) & 76.4 & 83.6 & 85.6 & 88.2 & 87.2 & 85.3 & 83.2\\
+Mean peak force [N] & 1.2 & 1.8 & 3.1 & 5.6 & 7.6 & 8.8 & 9.1\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/acc_travel.pdf}
+\caption{Test accuracy against finger travel for the methods of Table~\ref{tab:travel}. Bands are one standard
+deviation over seeds; the number of seeds is in brackets. The last legend entry is the extended SNN of the table.}
+\label{fig:travel}
+\end{figure}
+
+\subsection{Accuracy against brake pressure and force}
+\label{sec:pressure}
+The brake pressure sets the force on the fruit, so we test at fixed pressures. Table~\ref{tab:pressure} and
+Fig.~\ref{fig:pressure} use networks trained on 10 to 24\,kPa (4 seeds) and test fruits grasped at one pressure
+each; nothing is refitted.
+
+\emph{A lower limit.} Up to 10\,kPa every method is near chance. At 10\,kPa the pin slides at $\Fb=0.11$\,N,
+which equals the noise $\sigma$: the whole ramp is one noise standard deviation high, and by \eqref{eq:db} it is
+over within 0.3 to 1.7\,mm of travel. Accuracy rises steeply from 12 to 14\,kPa, where $\Fb$ reaches
+0.27\,N$\,\approx2.5\sigma$. The three methods fail together, and the formula has no training to blame, so we
+attribute this limit to the sensor noise and not to the methods. On that account a sensor with half the noise
+would move it down; this was not tested.
+
+\emph{More pressure adds force, not accuracy.} From 14 to 17\,kPa the formula, the SNN and the LSTM on the SNN's
+input are at 84 to 90\% when the fingers stop (up to 92\% read at 40\% of the travel), with 4 to 6\,N on the
+fruit at the end of the grasp. Among these three the differences from 14 to 24\,kPa are 1 to 6 points, about the
+size of the spread over seeds, so they are not separated by this data. At 43\,kPa the force is 13.6\,N,
+above the 8\,N bruise level \cite{ansar}, and no method is more accurate. Once the ramp is several $\sigma$ high the
+accuracy no longer rises with its length, so the noise on a single ramp is no longer what limits it.
+
+\emph{The usual LSTM fails.} The LSTM on readings is 11 to 32 points below the SNN from 12\,kPa up, on 4 of 4
+seeds at every pressure, and its mean never passes 76\%. This is the one difference between networks in the table that
+is several times its spread.
+
+\begin{table}[t]
+\caption{Caging grasps: test accuracy [\%] when the fingers stop at fixed brake pressures, mean $\pm$ standard
+deviation over 4 seeds. Networks trained on 10 to 24\,kPa. N: mean peak force on the fruit when the fingers stop.
+Last column: SNN minus LSTM on the SNN's input, per seed (seeds with the SNN ahead).}
+\label{tab:pressure}
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}rrccccc@{}}
+\toprule
+kPa & N & Formula & LSTM & \shortstack{LSTM,\\SNN's input} & SNN & Difference\\
+\midrule
+10 & 1.7 & $42.8\pm2.1$ & $33.1\pm2.1$ & $53.1\pm3.1$ & $39.1\pm5.1$ & $-14.0\pm2.9$ (0)\\
+12 & 2.7 & $69.2\pm2.3$ & $37.7\pm4.1$ & $78.3\pm2.9$ & $64.2\pm14.0$ & $-14.1\pm16.1$ (1)\\
+13 & 3.4 & $86.2\pm1.3$ & $45.6\pm7.5$ & $84.7\pm2.3$ & $77.7\pm9.9$ & $-7.0\pm11.5$ (1)\\
+14 & 4.0 & $89.6\pm1.6$ & $55.4\pm5.7$ & $86.3\pm2.6$ & $83.6\pm5.2$ & $-2.7\pm7.4$ (2)\\
+17 & 5.8 & $89.4\pm1.2$ & $72.1\pm6.6$ & $88.9\pm2.9$ & $86.1\pm1.9$ & $-2.9\pm3.6$ (1)\\
+24 & 8.5 & $91.3\pm1.6$ & $75.6\pm3.1$ & $88.7\pm4.7$ & $86.2\pm1.5$ & $-2.5\pm5.6$ (1)\\
+\midrule
+43$^\ast$ & 13.6 & $90.1\pm1.8$ & $63.7\pm7.9$ & $74.0\pm8.0$ & $84.3\pm2.4$ & $+10.3\pm9.0$ (4)\\
+\bottomrule
+\multicolumn{7}{@{}l}{$^\ast$ outside the trained range.}
+\end{tabular}}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.8\textwidth]{figures/cage_accuracy_pressure.pdf}
+\caption{Test accuracy at each brake pressure for networks trained on 10 to 24\,kPa (gray band), 4 seeds. Bands
+are one standard deviation over seeds. Below 12\,kPa all methods approach chance; at 43\,kPa, outside the trained
+range, the SNN keeps its accuracy and both LSTMs lose it.}
+\label{fig:pressure}
+\end{figure*}
+
+\subsection{Why the SNN beats the usual LSTM: the input}
+The control answers this directly. The LSTM on the SNN's input is as good as the SNN or better at every trained
+pressure in Table~\ref{tab:pressure} (for example 86.3 against 83.6\% at 14\,kPa), and 10 points above the LSTM
+on readings in Table~\ref{tab:travel}. The neuron model was not changed between the two LSTMs, only the input.
+The same control on the short grasps (5 seeds) gave the
+same answer for sample rate and closing speed (Section~\ref{sec:robust}). So the SNN's advantage over the usual
+LSTM inside the trained range belongs to its input. The spiking neurons cost 3 to 14 points there on average.
+The cost is clear at 10\,kPa ($-14.0\pm2.9$, 0 of 4 seeds) and on the short grasps as trained ($-3.7\pm2.8$, 0 of
+5); from 14 to 24\,kPa it is smaller than its spread over seeds.
+
+Section~\ref{sec:input} gives the reason: the change per travel step is the slope $\keff\Delta d$, already free of
+the brake pressure, the speed and the offset. The LSTM on readings has to work that slope out from a noisy level
+whose plateau height changes with the pressure. Table~\ref{tab:bias} shows how it goes wrong. It underestimates
+the firm (unripe) fruits by 0.38 in $\log\kf$ at both pressures, and its estimates are squeezed together (spread 0.73 to 0.74 against
+0.79 to 0.88). This is the pattern \eqref{eq:invert} predicts for a poor slope estimate: firm fruits need the
+most precise slope, and a network that cannot resolve it falls back toward the middle of the range. The table is
+from one seed and the argument is an explanation that fits it, not an ablation; removing the smoothing, the
+differencing and the travel steps one at a time would be needed to assign shares to each.
+
+\begin{table}[t]
+\caption{Mean signed error of $\log\kf$ by true class when the fingers stop, and the spread (standard deviation)
+of the estimates. Seed 0, networks trained on 10 to 43\,kPa. The true $\log\kf$ has spread 0.9.}
+\label{tab:bias}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+kPa & Network & Unripe & Ripe & Overripe & Spread\\
+\midrule
+17 & LSTM, readings & $-0.38$ & $-0.09$ & $+0.10$ & 0.73\\
+   & LSTM, SNN's input & $-0.15$ & $-0.06$ & $+0.14$ & 0.79\\
+   & SNN & $-0.19$ & $-0.05$ & $+0.05$ & 0.81\\
+\midrule
+43 & LSTM, readings & $-0.38$ & $-0.40$ & $+0.07$ & 0.74\\
+   & LSTM, SNN's input & $-0.11$ & $-0.10$ & $+0.07$ & 0.83\\
+   & SNN & $-0.04$ & $-0.09$ & $0.00$ & 0.88\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Outside the trained range}
+\label{sec:ood}
+At 43\,kPa, which the networks of Table~\ref{tab:pressure} never saw, the SNN keeps 84.3\% when the fingers stop
+and the LSTM on the same input falls to 74.0\% (SNN ahead on 4 of 4 seeds; 86.4, 84.9, 80.9, 84.9 against 73.3,
+81.3, 78.2, 63.1). The two have the same input, so this difference belongs to the networks or to their training. The mean difference
+is $10.3\pm9.0$ points; with four seeds a paired $t$-test gives $p\approx0.1$, so this case alone is suggestive,
+not conclusive.
+
+The short grasps give the mirror case with more seeds. Those networks were trained at 43\,kPa only and are
+tested below it, where pins slide that never slid in training. The SNN is ahead of the LSTM on its input by
+$5.2\pm5.0$ points at 14\,kPa (5 of 5 seeds), $7.8\pm7.6$ at 17\,kPa (4 of 5) and $1.6\pm4.0$ at 20\,kPa (4 of
+5); from 24\,kPa up, where the pressure no longer matters in a 2\,mm grasp, it is behind by 1.5 to 3.5 as it is
+on the training conditions. Over both protocols the SNN is ahead in 17 of
+the 19 seed-and-pressure cases in which the test pressure changes which pins slide (9 trained SNNs, so the cases
+are not independent), and behind in most cases at the trained pressures. When the trained range covers the test pressure
+the difference is gone (Table~\ref{tab:travel}). The advantage is specific to brake pressure: at closing speeds
+outside the trained range the SNN is the worst of the networks (Section~\ref{sec:robust}).
+
+Table~\ref{tab:ood} shows how the LSTM fails. Early in the grasp it is as unbiased as the SNN. From 40\% of the
+travel it reads the firm fruits as softer and softer ($-0.48$, then $-0.62$ in $\log\kf$), while the SNN's error
+does not move. Equation~\eqref{eq:db} suggests why: the length of a ramp also depends on the fruit, so at a known
+pressure a long ramp means a soft fruit. In training, with $\Fb\le0.70$\,N, a ramp longer than 2.7\,mm never
+belonged to an unripe fruit. At 43\,kPa ($\Fb=1.5$\,N) the ramp of a 1\,N/mm fruit is 4.5\,mm long, which in
+training was the ramp of a fruit of 0.23\,N/mm. A network that uses ramp length as a second cue will read it as
+soft, and only once the ramp has outlasted the longest firm-fruit ramp seen in training: the error appears late
+and in the soft direction, as in the table. An LSTM can keep such a running count in its cell state \cite{weiss}.
+
+On this seed the SNN's errors at 24 and 43\,kPa agree to two decimals at every read-out point. The two test sets
+are not the same data (a third of the input entries differ); fruit by fruit, the SNN's estimate of a firm fruit
+moves by 0.06 on average between the two pressures when the fingers stop, against 0.31 for the LSTM on the same
+input. The SNN therefore takes its estimate from the first part of each ramp, where the two pressures do not
+differ. The state of a leaky neuron decays with a fixed time constant, so it cannot count how long a ramp has
+lasted the way an LSTM cell can, which favors a code based on the slope over a running total. A second seed shows
+the same drift for the LSTM ($-0.07$ at 10\% of the travel to $-0.46$ when the fingers stop); there the SNN drifts
+to $-0.31$ at 60\% and recovers to $-0.09$, so it is less affected, not unaffected. The ramp-length account rests
+on the direction and timing of the error on two seeds and is a hypothesis; a direct test would shorten or extend
+ramps artificially.
+
+This is overfitting to the range of training pressures, not to the training grasps. At the chosen epoch the
+LSTM's validation loss is 0.137 to 0.162 over the four seeds and the SNN's 0.166 to 0.187; neither validation
+curve turns upward, and on held-out fruits at trained pressures the LSTM is the more accurate of the two. To test
+whether regularization removes the difference, the LSTM on the SNN's input was trained again with dropout 0.3 on
+the LSTM outputs and weight decay $10^{-2}$ instead of $10^{-4}$ (4 seeds; both values fixed in advance, not
+searched). On seed 0 this training did not converge (validation loss 0.306, and 59\% at 43\,kPa and at the
+trained pressures alike). A second run of that seed from other initial weights converged (0.167) and is used
+below. The accuracy at 43\,kPa is then $82.6\pm3.2$\% (85.1, 85.1, 78.4, 81.8) against $74.0\pm8.0$\% without the
+regularization and $84.3\pm2.4$\% for the SNN. The regularized LSTM is above the unregularized one on 4 of 4
+seeds (by 0.2 to 18.7 points), and the SNN is ahead of it by $1.7\pm1.5$ points (3 of 4 seeds), inside the
+spread. Regularization therefore removes most of the difference. Two cautions apply: the two runs of seed 0 show
+how far the initial weights alone can move a run, and the regularization values were not searched. What the SNN
+showed is that it held its accuracy on four of four seeds with no such setting, not that an LSTM cannot reach
+it.
+
+\begin{table}[t]
+\caption{Mean signed error of $\log\kf$ for unripe (firm) fruits at 43\,kPa, by read-out point. Networks trained
+on 10 to 24\,kPa, seed 0. Negative: read as softer.}
+\label{tab:ood}
+\centering
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Finger travel [\%] & 10 & 20 & 40 & 60 & stop\\
+\midrule
+LSTM, readings & $-0.44$ & $-0.56$ & $-0.94$ & $-1.02$ & $-0.68$\\
+LSTM, SNN's input & $-0.08$ & $-0.17$ & $-0.48$ & $-0.62$ & $-0.56$\\
+SNN & $-0.15$ & $-0.17$ & $-0.12$ & $-0.13$ & $-0.19$\\
+\midrule
+SNN at 24\,kPa (trained) & $-0.15$ & $-0.17$ & $-0.12$ & $-0.13$ & $-0.19$\\
+LSTM, SNN's input, at 24\,kPa & $-0.03$ & $-0.05$ & $-0.13$ & $-0.17$ & $-0.25$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Telling the network the pressure, and an extended SNN}
+The gripper sets the brake pressure, so a network may be told it. With the pressure as an extra input the LSTM on
+the SNN's input improves from 88.2 to 91.4\% at 40\% of the travel and its validation loss falls on every seed
+(0.077 to 0.088 against 0.097 to 0.114). The network no longer has to infer from the signal where a ramp should
+end. Giving it each pin's position on the finger and the mean signal of its neighbors lowered the validation
+loss slightly further (0.073 to 0.080), which is within the spread between seeds. Feeding it the formula's own
+estimate did not help (0.079) and was left out.
+
+The extended SNN has the pressure input, the neighbor inputs and a learned threshold per neuron. Its validation
+loss is lower than the plain SNN's (0.098 and 0.091 against 0.114), but on seed 0 it is 4 to 6 points better in
+the first 10\% of the travel and 7 to 10 points worse from 60\% on. The three changes were made together and
+there are two seeds, so the result is mixed and not explained.
+
+Table~\ref{tab:force} puts the result in terms of force. Reading early at a moderate pressure gives the most
+accuracy per newton: at 17\,kPa and 20\% of the travel the LSTM told the pressure is at 92\% with 2.4\,N on the
+fruit, where a full grasp at 43\,kPa applies 13.6\,N for no higher accuracy.
+
+\emph{A stopping rule.} Instead of reading at a fixed point, a rule can stop at the first read-out point where
+the estimate of $\log\kf$ is at least a margin $m$ from both class boundaries. The margin is the smallest one
+whose validation accuracy is within 1 point of deciding when the fingers stop. On caging grasps with the brake
+drawn from 10 to 24\,kPa (networks of Table~\ref{tab:pressure}, 4 seeds), the LSTM on the SNN's input scores
+84.2\% at a mean peak force of 4.6\,N with the rule, against 85.1\% at 5.6\,N when it decides as the fingers stop;
+the SNN scores 79.2\% at 4.8\,N against 79.4\%. Per seed the rule removes 10 to 27\% of the force for at most 1.3
+points of accuracy. It does not beat a fixed read-out point, however: reading every grasp at 40\% of the travel
+gives 85.9\% and 82.0\% at 3.7\,N, at least as accurate and gentler in 7 of the 8 network-and-seed cases. A margin
+chosen for accuracy per newton was not tried, and the fingers do not react to the rule in these runs.
+
+\begin{table}[t]
+\caption{Test accuracy [\%] and mean peak force at four early read-out points. Networks trained on 10 to
+43\,kPa; mean of seeds 0 and 1.}
+\label{tab:force}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+kPa & Read at & Force [N] & \shortstack{LSTM,\\SNN's input} & \shortstack{+ told\\pressure} & \shortstack{SNN,\\extended}\\
+\midrule
+14 & 40\% & 2.8 & 88.6 & 89.9 & 85.2\\
+17 & 20\% & 2.4 & 90.5 & 91.9 & 89.7\\
+24 & 20\% & 3.1 & 90.8 & 93.5 & 90.7\\
+43 & 20\% & 3.9 & 88.8 & 94.0 & 92.3\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Noise, sample rate, spring mismatch and a deformable fruit}
+\label{sec:robust}
+Table~\ref{tab:robust} is from the short grasps (5 seeds) and changes one condition at test time. The standard
+deviation over seeds is 1 to 4 points for most entries and 6 to 12 for the networks at 10\,Hz and 3\,mm/s.
+
+\emph{Noise.} With twice the sensor noise the formula falls to 48\% and the networks keep 80 to 86\%. The networks
+were trained with 1 to 2.5 times the noise, so this level is inside what they saw; the formula's detection
+threshold and thresholds between classes assume the nominal noise, and \eqref{eq:invert} multiplies its slope
+error.
+
+\emph{Sample rate and speed.} At 20\,Hz the LSTM on readings falls to 44\%, the SNN keeps 70\% and the LSTM on the
+SNN's input 75\%. Stepping by travel makes the signal part of the input the same at any sample rate or
+speed by construction \eqref{eq:slopeinput}, as long as there is at least one sample per step. At 20\,Hz that
+condition fails for grasps faster than 1\,mm/s and the 8-sample smoothing spans twice the travel, which we take to
+be why the two networks on this input still lose 16 and 18 points; the LSTM on readings sees a slope per sample
+that has doubled and loses 44. The formula fits force against travel directly and is the least affected (88\%).
+
+\emph{Spring mismatch.} If the real tip spring is 0.4\,N/mm and the formula assumes 0.5, it falls to 81\%, because
+$\ks$ enters \eqref{eq:invert} directly. The LSTM on the SNN's input loses 8 points, the SNN 1 and the LSTM
+on readings none, so a wrong spring constant is not a weakness of the formula alone.
+
+\emph{Outside the trained speeds.} The networks were trained at 0.5 to 2\,mm/s. At 3\,mm/s the SNN is the first
+to fail (44\%), both LSTMs fall to 68\%, and the formula keeps 89\%. At 10\,Hz no network is usable. Both cases
+break the condition under \eqref{eq:slopeinput}: at 40\,Hz and 2\,mm/s the fingers move exactly one travel step
+(0.05\,mm) per sample, at 3\,mm/s 0.075\,mm, and at 10\,Hz and 1\,mm/s 0.1\,mm, so each input is 1.5 to 2 times
+larger than any seen in training. That the SNN loses more than the LSTM on the same input is consistent with a
+spiking layer saturating (a neuron fires at most once per step), but this was not tested. A faster sensor or a
+longer travel step removes the cause.
+
+\emph{Deformable fruit.} All training uses the rigid fruit, which treats the pins as independent springs. As a
+check, the test fruits were simulated again as a tetrahedral finite-element solid. Pins 7.5\,mm apart share the
+deformation of the flesh, so each pin meets about half the stiffness it would meet alone; with the modulus set
+from one pin pressed alone, every method read the fruits two times too soft and scored 42 to 56\%. With the
+modulus set so that the stiffness per pin in a full grasp equals the intended $\kf$ (one factor, measured on 90
+grasps of a separate seed) and nothing in the methods refitted, all four are within 3 points of their rigid-fruit
+score. The methods carry over to a continuum fruit, but the class boundaries have to be calibrated in a grasp
+with all pins, not from a single-probe test.
+
+\emph{Dead pins and weight precision.} With 10 of the 50 sensors dead, every method loses at most 5 points
+(5 seeds, 10 draws each). With weights rounded to 8 bits after training the SNN keeps its accuracy (91.3 against
+90.9\%, 3 seeds); at 6 bits it falls to 70\% while the LSTM is unchanged.
+
+\begin{table}[t]
+\caption{Test accuracy [\%] when the fingers stop, with one condition changed at test time. Short grasps (2\,mm after
+contact, trained at 43\,kPa), mean of 5 seeds.}
+\label{tab:robust}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Condition & Formula & LSTM & \shortstack{LSTM,\\SNN's input} & SNN\\
+\midrule
+As trained & 90.5 & 88.1 & 90.9 & 87.2\\
+Sensor noise $\times2$ & 47.7 & 85.9 & 84.3 & 79.5\\
+Sensor at 20\,Hz & 88.1 & 44.0 & 75.4 & 69.6\\
+Sensor at 10\,Hz & 82.5 & 40.8 & 52.7 & 41.9\\
+Closing at 2\,mm/s & 90.4 & 76.5 & 87.9 & 82.6\\
+Closing at 3\,mm/s & 89.1 & 67.5 & 68.4 & 44.4\\
+Tip spring 0.4\,N/mm & 81.0 & 90.0 & 83.2 & 85.9\\
+Deformable fruit & 88.4 & 90.6 & 89.0 & 86.9\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Energy}
+Counting operations and weighting them with the 45\,nm figures of Horowitz \cite{horowitz} (32-bit floating point: 3.7\,pJ per
+multiplication, 0.9\,pJ per addition), the LSTM on the SNN's input needs 579\,$\mu$J per grasp and the SNN,
+counted as event-driven (an addition per spike per synapse, the neuron updates at every step, and a
+multiplication per weight in the first layer, whose input is a graded value and not a spike), 52\,$\mu$J: 11 times
+less with the same input
+(short grasps, 5 seeds). In the caging grasps the SNN's layers fire on 6 to 26\% of the steps. This is an estimate for event-driven
+hardware and the convention favors SNNs \cite{dampfhoffer}; on a CPU or GPU there is no saving.
+
+\section{Discussion}
+\emph{Which method?} On this task the physics formula is as accurate as any network on clean data, needs no
+training and is the least sensitive to speed and sample rate. It is the method to beat. Its weakness in these tests is sensor noise above the level it assumes; its thresholds were not refitted at
+that noise, so the loss shown is an upper bound. The case for a learned method is that the formula is exact only
+for the model it was derived from, and every departure from that model (a spring off its nominal value, pins that
+share the deformation of the flesh, fruit of another shape) needs a correction someone derives, while a network
+absorbs it from data. On clean simulated data that advantage cannot show, and it does not.
+Between the networks, the input matters more than the neuron: changes per travel step make either network
+insensitive to brake pressure, speed and sample rate, and an LSTM uses that input slightly better than the SNN
+inside the trained range. The SNN is the choice when the
+estimate has to run on a small event-driven chip in the gripper. For a brake pressure outside the trained range
+the formula is the safest of the four (90\% at 43\,kPa), and of the two networks on the SNN's input the SNN was
+the more reliable.
+
+\emph{How gentle can the grasp be?} The answer is set by the sensor: the brake has to hold a pin to about
+$2.5\sigma$ of force before it slides. With the assumed sensor that is 14\,kPa, and reading at 20 to 40\% of the
+travel keeps the mean peak force under 3\,N, well below the bruise level.
+
+\emph{Limitations.} All networks were trained on a rigid fruit on a compliant contact in one simulator, and the deformable fruit
+was tested only in the short grasps, not in caging grasps; the simulated
+fruit is softer than published strawberry stiffness, so absolute forces will not transfer. The brake's two time
+constants are assumed. The sensor's counts-per-newton conversion is uncertain, and a scale error acts like the
+spring mismatch of Table~\ref{tab:robust}. The SNN in Table~\ref{tab:travel} has one seed and the extended SNN
+two. The cause of the SNN's advantage outside the trained range is a hypothesis. The energy figure is an operation count. No hidden size, learning rate or regularization
+was searched for either network, and differences of a few points rest on 3 to 5 seeds. Soft spots are present in the simulated fruits, but detecting them was not evaluated.
+
+\emph{Next steps.} (i) Run the robustness tests of Table~\ref{tab:robust} and the deformable fruit on caging
+grasps, so that all results share one protocol. (ii) Search hidden size and learning rate for each network, and
+fit the formula's thresholds at the noise level in use. (iii) Test the ramp-length hypothesis by shortening and
+extending ramps in the input. (iv) Repeat the comparison on the instrumented gripper with real fruit and measured
+class boundaries. (v) Close the loop: stop the fingers, or lower the brake pressure, as soon as the estimate is
+confident, so that the method that reads the fruit also sets the force on it.
+
+\section{Conclusion}
+In simulated caging grasps with a 50-pin sensing gripper, ripeness can be read at 84 to 92\% accuracy with 3 to
+6\,N on the fruit, and the lowest usable brake pressure is fixed by the sensor noise. A physics formula matches
+the networks on clean data. An SNN beats a conventional LSTM by 10 to 30 points when the brake pressure varies,
+and we showed that this comes from its input, the change of force per step of finger travel, which an LSTM can use
+just as well. The spiking neurons contribute an 11 times lower energy estimate and, without tuning, better accuracy at a brake
+pressure outside the trained range; a regularized LSTM closes most of that gap, although one of five such runs did not converge. The next step is to repeat the comparison on recordings from the real
+sensor.
+
+\section*{Code}
+The simulator, the three methods, the configurations and the experiment log are at
+\url{https://github.com/nthankas/PinArray_SNN}. \texttt{scripts/simulate.py} shows a grasp,
+\texttt{scripts/train.py} trains a network on CPU or GPU, and \texttt{EXPERIMENTS.md} lists every run with its
+settings.
+
+\begin{thebibliography}{00}
+\bibitem{huh_pin} T. M. Huh, I. Moon, J.-L. Lin, I. Hwang, R. Maan, and J. Gong, ``Pin-array gripper with pneumatic
+braking for delicate caging grasps,'' \emph{IEEE Robot. Autom. Lett.}, vol. 11, no. 9, pp. 10887--10894, 2026.
+\bibitem{huh_spikes} T. M. Huh, J. Lin, S. Cheng, A. Kembay, and J. Eshraghian, ``Sensing with spikes:
+Neuromorphic optical tactile sensor for contact force and position detection,'' in \emph{Proc. IEEE/RSJ IROS},
+2026. [Online]. Available: \url{https://tml-ucsc.github.io/neuromorphictactile/}
+\bibitem{ansar} A. Ansar, M. Murad, S. Sukmawaty, and L. Ilmaknun, ``Comparison of the mass tissue strength of
+strawberry fruit between vertical and horizontal compaction,'' \emph{Food Research}, vol. 6, no. 3,
+pp. 107--114, 2022.
+\bibitem{wur} Wageningen Food \& Biobased Research, ``Factsheet GC22: Strawberry firmness and maturity,''
+GreenCHAINge project, Wageningen Univ. \& Res., Wageningen, The Netherlands, 2019.
+\bibitem{lin} J. Lin \emph{et al.}, ``Non-destructive fruit firmness evaluation using a soft gripper and
+vision-based tactile sensing,'' \emph{Comput. Electron. Agric.}, vol. 214, Art. no. 108256, 2023.
+\bibitem{du} C. Du, F. Bernabei, Z. Du, S. Decherchi, M. Lo Preti, and L. Beccai, ``Magnetic tactile-driven soft
+actuator for intelligent grasping and firmness evaluation,'' arXiv:2512.00907, 2025.
+\bibitem{yuan} W. Yuan, M. A. Srinivasan, and E. H. Adelson, ``Estimating object hardness with
+a GelSight touch sensor,'' in \emph{Proc. IEEE/RSJ IROS}, 2016, pp. 208--215.
+\bibitem{eshraghian} J. K. Eshraghian \emph{et al.}, ``Training spiking neural networks using lessons from deep
+learning,'' \emph{Proc. IEEE}, vol. 111, no. 9, pp. 1016--1054, 2023.
+\bibitem{mujoco} E. Todorov, T. Erez, and Y. Tassa, ``MuJoCo: A physics engine for model-based control,'' in
+\emph{Proc. IEEE/RSJ IROS}, 2012.
+\bibitem{lstm} S. Hochreiter and J. Schmidhuber, ``Long short-term memory,'' \emph{Neural Comput.}, vol. 9,
+no. 8, pp. 1735--1780, 1997.
+\bibitem{neftci} E. O. Neftci, H. Mostafa, and F. Zenke, ``Surrogate gradient learning in spiking neural
+networks,'' \emph{IEEE Signal Process. Mag.}, vol. 36, no. 6, pp. 51--63, 2019.
+\bibitem{baronig} M. Baronig, R. Ferrand, S. Sabathiel, and R. Legenstein, ``Advancing spatio-temporal processing
+through adaptation in spiking neural networks,'' \emph{Nat. Commun.}, vol. 16, Art. no. 5776, 2025.
+\bibitem{sod} M. Miskowicz, ``Send-on-delta concept: An event-based data reporting strategy,'' \emph{Sensors},
+vol. 6, no. 1, pp. 49--63, 2006.
+\bibitem{horowitz} M. Horowitz, ``Computing's energy problem (and what we can do about it),'' in \emph{IEEE ISSCC
+Dig. Tech. Papers}, 2014, pp. 10--14.
+\bibitem{dampfhoffer} M. Dampfhoffer, T. Mesquida, A. Valentian, and L. Anghel, ``Are SNNs really more
+energy-efficient than ANNs? An in-depth hardware-aware study,'' \emph{IEEE Trans. Emerg. Topics Comput. Intell.},
+vol. 7, no. 3, pp. 731--741, 2023.
+\bibitem{weiss} G. Weiss, Y. Goldberg, and E. Yahav, ``On the practical computational power of finite precision
+RNNs for language recognition,'' in \emph{Proc. ACL}, 2018, pp. 740--745.
+\end{thebibliography}
+
+\end{document}
