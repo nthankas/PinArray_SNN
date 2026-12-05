@@ -71,6 +71,12 @@ with the rule, against deciding when the fingers stop (5.5 N). Seeds 0 / 1 / 2 /
 A fixed read-out at 40% of the travel (3.7 N) is at least as accurate and gentler in 7 of these 8 cases
 (LSTM on changes 82.4 / 88.0 / 87.6 / 85.8, SNN 79.8 / 80.7 / 82.0 / 85.6), so the rule as tuned (to match the accuracy at the stop) does not beat a fixed point.
 
+**Second regularized run of seed 0 (cage10reg2_lstmchange, 2026-12-04).** The same data and settings with other
+initial weights (`models.init_seed: 1000`; unset, the seed is used as before). It converged: best validation loss
+0.167 at epoch 141; 17 / 24 / 43 kPa when the fingers stop 86.9 / 87.6 / 85.1. With this run for seed 0 the
+regularized LSTM is at 82.6 +- 3.2 at 43 kPa (85.1, 85.1, 78.4, 81.8), above the unregularized one on 4 of 4 seeds
+(by 0.2 to 18.7), and the SNN is ahead by 1.7 +- 1.5 (3 of 4 seeds). One of the five regularized runs failed.
+
 **Check of the equal SNN errors at 24 and 43 kPa (seed 0, 2026-12-04).** The two test sets differ (33.7 % of the
 input entries, mean |dF| 0.04 N). Per firm fruit, 43 minus 24 kPa in log k at 10 / 20 / 40 / 60 % / stop, mean
 |change| (max): SNN 0.013 / 0.019 / 0.036 / 0.051 / 0.057 (0.22), LSTM on changes 0.057 / 0.126 / 0.357 / 0.443 /

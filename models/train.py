@@ -172,7 +172,7 @@ def train_and_evaluate(kind: str, data: dict, cfg: dict, device: str, log=print)
     hp = cfg["models"]["snn" if kind == "snn" else "lstm"]
     fractions = cfg["baseline"]["travel_fractions"]
     n_pins = data["X"].shape[2] - 1
-    torch.manual_seed(int(cfg["seed"]))
+    torch.manual_seed(int(cfg["models"].get("init_seed", cfg["seed"])))   # init_seed: other initial weights on the same data
     if cfg["models"].get("train_noise_factor") or cfg["models"].get("train_drift_factor"):
         data = noisier(data, cfg)
         log(f"train and val grasps: noise x U{cfg['models'].get('train_noise_factor')}, drift x "
