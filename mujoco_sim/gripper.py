@@ -1,21 +1,11 @@
-"""The two-finger pin-array gripper as a MuJoCo model (SI units inside; MM and N_PER_MM convert).
+"""Two-finger pin-array gripper as a MuJoCo model (SI inside; MM and N_PER_MM convert).
 
-Per finger: a finger body on a slide joint along x (its coordinate is the travel d) driven by a
-position actuator, and 25 two-stage pins: a carrier slides in the finger against dry friction
-(frictionloss = the slip force), and on it the pin sits on the tip spring k_s, limited to the
-sensing range. The spring compresses first; at the slip force the whole pin is pushed into the
-finger and stays there. The sensed force is k_s times the spring coordinate. Tips are spheres
-(the domed end of the 4 mm cap); every geom has contype = conaffinity = 0, so a fruit adds
-contact pairs or sets tip collision bits. The CAD meshes are drawn only (visual: mesh).
-
-MuJoCo's dry friction is a soft constraint, so below the slip force the carrier creeps; with
-the stiffest friction settings the 1 ms step allows and a 50 g armature it moves about 4 um by
-90 % of a 1.5 N slip force at 1 mm/s. That needs the Newton solver (with CG, which the
-deformable fruit asks for, sliding pins chatter), so bind() switches every model to Newton.
-
-Pneumatic brake (Huh et al., IEEE RA-L 2026, Fig. 6b): the slip force is F_move(P) from the
-measured table while the fingers close and decays to F_stop(P) once they stop. A pressure
-schedule and a lock pressure change the set point, which the pressure follows with a lag.
+Per finger: a body on a slide joint along x (coordinate = travel d) with a position actuator, and 25 two-stage
+pins. A carrier slides in the finger against dry friction (frictionloss = slip force) and carries the pin on the
+tip spring k_s, limited to the sensing range; the sensed force is k_s times the spring coordinate. The slip
+force follows the pneumatic brake of Huh et al. (IEEE RA-L 2026, Fig. 6b): F_move(P) while the fingers close,
+decaying to F_stop(P) once they stop. Tips are spheres with contype = conaffinity = 0, so a fruit adds contact
+pairs or sets tip collision bits; the CAD meshes are drawn only.
 """
 from __future__ import annotations
 
@@ -79,10 +69,10 @@ class Brake:
 
 @dataclass
 class Gripper:
-    """Names of the gripper's parts and, after bind(), their addresses in the compiled model."""
+    """Part names and, after bind(), their addresses in the compiled model."""
     k_s: float                               # tip spring [N/mm]
     open_gap: float                          # tip-to-tip distance at zero travel [mm]
-    pin_yz: np.ndarray                       # [P, 2] pin centres on a finger face [mm]
+    pin_yz: np.ndarray                       # [P, 2] pin centers on a finger face [mm]
     tip_radius: float                        # [mm]
     slip_force: float                        # carrier slip force at the start [N]
     brake: Brake | None = None
@@ -104,7 +94,7 @@ class Gripper:
         self.carrier_qpos, self.carrier_dof = adr(self.carrier_joints, "qposadr"), adr(self.carrier_joints, "dofadr")
         self.finger_qpos = adr(self.finger_joints, "qposadr")
         self.actuators = np.array([model.actuator(n).id for n in self.actuator_names])
-        model.opt.solver = mujoco.mjtSolver.mjSOL_NEWTON
+        model.opt.solver = mujoco.mjtSolver.mjSOL_NEWTON      # with CG (set by the flex fruit) sliding pins chatter
         self.hold_time = 0.0
         self.brake_pressure = self.brake.pressure() if self.brake else 0.0
         self.pin_of_geom = np.full(model.ngeom, -1)
@@ -161,6 +151,8 @@ def add_gripper(spec: mujoco.MjSpec, cfg: dict, tip_contype: int = 0, tip_conaff
         for i, (y, z) in enumerate(pin_yz):
             carrier = finger.add_body(name=f"carrier_{name}_{i}", pos=[0.0, y * MM, z * MM])
             carrier.mass, carrier.inertia, carrier.explicitinertial = pin_mass, pin_inertia, True
+            # MuJoCo's dry friction is a soft constraint: with the stiffest settings a 1 ms step allows, the
+            # carrier creeps about 4 um by 90 % of a 1.5 N slip force at 1 mm/s.
             carrier.add_joint(name=f"carrier_{name}_{i}", type=mujoco.mjtJoint.mjJNT_SLIDE,
                               axis=[side, 0.0, 0.0], frictionloss=slip_force, armature=0.05,
                               limited=True, range=[-1.0 * MM, float(m["pin_travel_mm"]) * MM], **_LIMIT,
@@ -168,9 +160,8 @@ def add_gripper(spec: mujoco.MjSpec, cfg: dict, tip_contype: int = 0, tip_conaff
             gripper.carrier_joints.append(f"carrier_{name}_{i}")
             pin = carrier.add_body(name=f"pin_{name}_{i}", pos=[0.0, 0.0, 0.0])
             pin.mass, pin.inertia, pin.explicitinertial = pin_mass, pin_inertia, True
-            # The lower limit is below zero so that a resting pin does not sit on it. The limit is far
-            # stiffer than MuJoCo's default (which gives way by millimetres under a few newtons), so a
-            # spring at the end of its range acts as rigid.
+            # Lower limit below zero so a resting pin does not sit on it. _LIMIT is far stiffer than MuJoCo's
+            # default (which yields millimeters under a few newtons), so a spring at its end stop acts rigid.
             pin.add_joint(name=f"slide_{name}_{i}", type=mujoco.mjtJoint.mjJNT_SLIDE, axis=[side, 0.0, 0.0],
                           stiffness=k_s * N_PER_MM, damping=pin_damping, limited=True,
                           range=[-1.0 * MM, sense_range * MM], **_LIMIT)

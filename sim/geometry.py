@@ -1,12 +1,11 @@
 """Gripper and fruit geometry.
 
-World frame: origin at the gripper centre, fingers close along x (left finger at -x moving +x,
-right finger at +x moving -x), pins slide along x, the pin grid lies in the (y, z) plane.
-Pin index everywhere: finger * 25 + iz * 5 + iy, finger 0 = left.
+World frame: origin at the gripper center; fingers close and pins slide along x (left finger at -x); the pin
+grid lies in the (y, z) plane. Pin index: finger * 25 + iz * 5 + iy, finger 0 = left.
 
-The fruit is a tapered ellipsoid of revolution about its body z axis:
-r(u) = (W/2) p(u) / max(p), p(u) = sqrt(1 - u^2) (1 + taper u), u = z / (L/2). taper = 0 is a
-plain ellipsoid; larger values widen the +z (calyx) end. W is the true maximum diameter.
+Fruit: tapered ellipsoid of revolution about its body z axis, r(u) = (W/2) p(u) / max(p),
+p(u) = sqrt(1 - u^2) (1 + taper u), u = z / (L/2). taper = 0 is a plain ellipsoid; larger values widen the
++z (calyx) end. W is the true maximum diameter.
 """
 from __future__ import annotations
 
@@ -16,7 +15,7 @@ import numpy as np
 
 
 def pin_grid(cfg: dict) -> np.ndarray:
-    """(y, z) centres of one finger's pins [n*n, 2], centred on the face."""
+    """(y, z) centers of one finger's pins [n*n, 2], centered on the face."""
     g = cfg["gripper"]
     n, pitch = int(g["pins_per_side"]), float(g["pitch_mm"])
     axis = np.arange(n) * pitch - (n - 1) * pitch / 2.0
@@ -36,7 +35,7 @@ def _profile_max(taper: float) -> float:
 
 
 def rotation(tilt_x: float, tilt_y: float) -> np.ndarray:
-    """R = Rx(tilt_x) @ Ry(tilt_y); world = centre + R @ body."""
+    """R = Rx(tilt_x) @ Ry(tilt_y); world = center + R @ body."""
     cx, sx, cy, sy = np.cos(tilt_x), np.sin(tilt_x), np.cos(tilt_y), np.sin(tilt_y)
     rx = np.array([[1, 0, 0], [0, cx, -sx], [0, sx, cx]])
     ry = np.array([[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]])
@@ -87,8 +86,8 @@ class Fruit:
 def ray_cast_x(fruit: Fruit, y, z, n_coarse: int = 256, n_bisect: int = 30):
     """Surface x of rays parallel to x, seen from the left (x_lo) and right (x_hi); NaN where they miss.
 
-    The implicit function is sampled on a coarse grid over the fruit's bounding sphere and the
-    first and last sign changes are refined by bisection.
+    Coarse sampling of the implicit function over the bounding sphere, then bisection of the first and last
+    sign changes.
     """
     y = np.asarray(y, dtype=float)
     z = np.asarray(z, dtype=float)

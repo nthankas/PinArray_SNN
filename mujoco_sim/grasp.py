@@ -1,11 +1,10 @@
 """Run one grasp in MuJoCo and return it in the format of sim.dataset.simulate_grasp.
 
 The fruit is a plug-in with add_to_spec(spec, gripper), bind(model, data, gripper) and optionally
-tip_collision = (contype, conaffinity). Contact is detected from the constraint force on each
-pin's joint; the true force on the fruit comes from MuJoCo's contact list. The drives follow
-sim.contact.closing_profile and stop extra_travel_mm after the later finger contact. d, h, d_both
-and d_stop are commanded travels (the robot knows them exactly); the measured finger position,
-which lags by up to a few hundredths of a mm under load, is d_measured (h_measured at first touch).
+tip_collision = (contype, conaffinity). Contact is detected from the constraint force on each pin's joint; the
+true force on the fruit comes from MuJoCo's contact list. d, h, d_both and d_stop are commanded travels;
+d_measured (h_measured at first touch) is the finger position, which lags by up to a few hundredths of a mm
+under load.
 """
 from __future__ import annotations
 
@@ -27,7 +26,7 @@ def build_model(cfg: dict, fruit) -> tuple[mujoco.MjModel, mujoco.MjData, Grippe
     spec.option.timestep = 1.0 / float(cfg["closing"]["sim_rate_hz"])
     spec.option.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
     spec.option.cone = mujoco.mjtCone.mjCONE_ELLIPTIC
-    # for the viewer and offscreen frames only: frame size, light, near clipping (the scene is centimetres across)
+    # rendering only: frame size, light, near clipping (the scene is centimeters across)
     spec.visual.global_.offwidth, spec.visual.global_.offheight = 1280, 960
     spec.visual.headlight.ambient, spec.visual.headlight.diffuse = [0.5, 0.5, 0.5], [0.5, 0.5, 0.5]
     spec.visual.map.znear = 0.02
@@ -69,8 +68,7 @@ def run_grasp(cfg: dict, fruit, rng_noise: np.random.Generator | None = None, on
     d_limit = c["open_gap_mm"] / 2.0 - 1.0                  # same margin as sim.dataset.grasp_is_valid
     n_pre = int(round(c["pre_contact_s"] * fs))
     n_hold = int(np.ceil(c["hold_s"] * fs))
-    # Commanded travel at every tick until the fingers would meet; cut at d_stop this equals
-    # closing_profile(d_stop, cfg) sample for sample.
+    # Commanded travel per tick until the fingers would meet; cut at d_stop it equals closing_profile(d_stop, cfg).
     _, profile, _ = closing_profile(c["open_gap_mm"] / 2.0, cfg)
 
     contact_step = np.full(n_pins, -1)

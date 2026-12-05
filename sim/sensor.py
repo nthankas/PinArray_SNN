@@ -1,8 +1,7 @@
 """Sensor model: reading = force + offset_p + drift_p * t + white noise.
 
-The offset is constant per pin for the whole grasp: it stands in for the real sensor not
-returning to its rest level after a release. Offset and drift are electrical only; they do not
-move the pin.
+The per-pin offset is constant over a grasp (the real sensor does not return to rest after a release).
+Offset and drift are electrical only; they do not move the pin.
 """
 from __future__ import annotations
 

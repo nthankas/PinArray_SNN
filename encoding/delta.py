@@ -1,8 +1,7 @@
 """Delta (send-on-delta) spike encoding.
 
-Each of the C input signals becomes two spike channels: ON (channel c) when it has risen by
-more than its threshold since its last spike, OFF (channel C + c) when it has fallen by more.
-For the grasp data C = 51: ON = [50 pin forces, travel], OFF = the same.
+Each of the C signals becomes two spike channels: ON (channel c) when it has risen by more than its threshold
+since its last spike, OFF (channel C + c) when it has fallen by more. Grasp data: C = 51 (50 pin forces, travel).
 """
 from __future__ import annotations
 
@@ -46,8 +45,8 @@ def smoothed(X: np.ndarray, cfg: dict) -> tuple[np.ndarray, np.ndarray]:
     x = X.copy()
     x[..., :-1] = smooth_causal(x[..., :-1], k)
     if k > 1:
-        # Until the average is full it is noisier, and the first sample becomes every pin's
-        # reference: hold the first full average instead, so no force spikes come from the warm-up.
+        # Hold the first full average over the warm-up: partial averages are noisier and the first
+        # sample is every pin's reference, so they would cause spurious force spikes.
         x[..., :k - 1, :-1] = x[..., k - 1:k, :-1]
     thr = np.full(X.shape[-1], e["force_threshold_sigma"] * cfg["sensor"]["noise_sigma_N"], dtype=np.float32)
     thr[-1] = e["travel_threshold_mm"]

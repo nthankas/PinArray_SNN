@@ -1,21 +1,9 @@
 """Physics baseline (no learning): invert the series-spring model per pin.
 
-Per pin, before it bottoms out, F_i = k_eff,i * (d - h_i) with k_eff = k_s k_f / (k_s + k_f).
-Only the recorded readings and the finger travel are used, so h_i and each pin's zero level
-are estimated. The readings are noisy, offset and slowly sampled, so each pin is fitted as a
-whole:
-
-  1. Ramp fit: reading = b + a * max(d - h, 0) + drift * t is least-squares fitted over a grid
-     of candidate contact travels h. The pin counts as touching only if the ramp is
-     `detect_sigma` noise sigmas strong. The drift term keeps a drifting pin that never touched
-     from looking like a soft pin that did; it is told apart from a ramp by the samples before
-     contact and the flat hold.
-  2. Refinement: b = mean reading before h, a line through the samples after h gives h_i, and
-     slope and drift are re-solved together at h_i.
-
-Then k_f,i = k_s k_eff,i / (k_s - k_eff,i), the fruit stiffness is the travel-weighted mean of
-the pins, and two thresholds fitted on the train split give the ripeness class. Only data up to
-a fraction of the travel after both-finger contact is used; at 100% the hold is included.
+Each pin's readings are least-squares fitted with b + k_eff * max(d - h, 0) + drift * t, using only the readings
+and the finger travel d up to a fraction of the travel after both-finger contact (at 1.0 the hold is included).
+Then k_f = k_s k_eff / (k_s - k_eff), the fruit stiffness is the travel-weighted mean over pins, and two
+thresholds fitted on the train split give the ripeness class.
 """
 from __future__ import annotations
 
@@ -59,8 +47,8 @@ def estimate_pins(X: np.ndarray, cut_idx: np.ndarray, k_s: float, noise_sigma: f
     n_cand = int(bcfg["n_candidates"])
     k_eff_cap = k_s * bcfg["k_f_cap_rel"] / (1.0 + bcfg["k_f_cap_rel"])
     frac = np.linspace(0.0, 1.0, n_cand, endpoint=False)
-    # Ramp lengths tried [mm]. inf: the force rises for as long as the pin is pushed. The others: it goes flat after
-    # that much travel, because the pin slides against the brake; the slope then comes from the rise alone.
+    # Ramp lengths tried [mm]. inf: the force rises for the whole push. Finite: it goes flat after that much
+    # travel (the pin slides against the brake), so the slope comes from the rise alone.
     k = int(bcfg.get("slip_widths", 0))
     widths = np.r_[np.inf, np.geomspace(0.15, 8.0, k)] if k else np.array([np.inf])
     k_f, travel = np.full((n, n_ch - 1), np.nan), np.full((n, n_ch - 1), np.nan)
@@ -75,8 +63,8 @@ def estimate_pins(X: np.ndarray, cut_idx: np.ndarray, k_s: float, noise_sigma: f
         d_cut = d[np.arange(len(cut)), cut]
         span = d_cut - d[:, 0]
 
-        # 1. ramp fit over a grid of candidate contact travels, with the time trend removed from
-        # ramps and readings so that a ramp only counts for what a straight line cannot explain
+        # 1. Ramp fit over a grid of contact travels h. The linear time trend is projected out of ramps and
+        # readings, so a drifting pin that never touched does not score as a soft pin that did.
         h_grid = d[:, :1] + span[:, None] * frac[None, :]              # [n, H]
         dh = (span / n_cand)[:, None]
         dd = d[:, :, None]
@@ -119,7 +107,8 @@ def estimate_pins(X: np.ndarray, cut_idx: np.ndarray, k_s: float, noise_sigma: f
         sdd = np.einsum("ntp,nt->np", after, dc * dc)
         den = s0 * sdd - sd * sd
 
-        # 2. refinement, repeated once: the grid above is too coarse for the drift rate
+        # 2. Refinement, two passes (the grid is too coarse for the drift rate): zero level = mean reading
+        # before h, a line through the samples after h gives h_i, then slope and drift are re-solved at h_i.
         for _ in range(2):
             f_use = force - rate[:, None, :] * t_rel[:, :, None]
             af = after * f_use
@@ -178,7 +167,7 @@ def fit_thresholds(k: np.ndarray, y: np.ndarray, order: np.ndarray, max_candidat
 
 
 def classify(k: np.ndarray, thresholds: np.ndarray, order: np.ndarray) -> np.ndarray:
-    """Class id per grasp. No estimate (no pin gave a detectable ramp) means the softest class."""
+    """Class id per grasp; the softest class where there is no estimate (NaN)."""
     rank = (np.nan_to_num(k, nan=-np.inf)[:, None] >= thresholds[None, :]).sum(axis=1)
     return order[rank]
 

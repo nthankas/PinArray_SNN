@@ -1,11 +1,9 @@
-"""Dataset generation with the MuJoCo simulator, in the format of sim/dataset.py (keys added: README.md).
+"""MuJoCo dataset generation in the format of sim/dataset.py (added keys: README.md).
 
-Grasp i uses the random streams of sim.dataset.generate_grasp, so for the same seed it is the
-same fruit and sensor noise as grasp i of the analytic dataset; only the physics differs. The
-arrays are assembled by sim.dataset.generate_dataset itself, its per-grasp function swapped for
-a lookup of the MuJoCo results, so the formats cannot drift apart. Training data is cached as
-data/mujoco/grasps_seed<k>_<hash of the settings>.npz; the settings are stored in the file and
-compared when it is loaded.
+Grasp i uses the random streams of sim.dataset.generate_grasp, so for a given seed it has the fruit and sensor
+noise of analytic grasp i; only the physics differs. The arrays are assembled by sim.dataset.generate_dataset
+with its per-grasp function swapped for a lookup, so the formats cannot diverge. Training data is cached as
+data/mujoco/grasps_seed<k>_<settings hash>.npz; the settings are stored in the file and checked on load.
 """
 from __future__ import annotations
 
@@ -30,12 +28,12 @@ from .grasp import run_grasp
 
 
 def brake_pressure(seed: int, index: int, pressures) -> float:
-    """The brake pressure [kPa] of one grasp when mujoco.gripper.brake_pressure_range_kPa is set."""
+    """Brake pressure [kPa] of one grasp when mujoco.gripper.brake_pressure_range_kPa is set."""
     return float(np.random.default_rng([int(seed), index, 5]).uniform(*pressures))
 
 
 def brake_pressures(cfg: dict, data: dict) -> np.ndarray:
-    """The brake pressure [kPa] of every grasp of a dataset made with cfg (one pressure per grasp)."""
+    """Brake pressure [kPa] of every grasp of a dataset made with cfg [N]."""
     g = cfg["mujoco"]["gripper"]
     if g.get("brake_pressure_range_kPa"):
         return np.array([brake_pressure(cfg["seed"], i, g["brake_pressure_range_kPa"]) for i in data["grasp_index"]], dtype=np.float32)
@@ -153,8 +151,7 @@ def write_datasets(cfg: dict, seeds, pattern: str, n=None, workers=None, fruit: 
 
 
 def rigid_config(cfg: dict) -> dict:
-    """Copy of the merged config without the settings rigid-fruit grasps do not depend on (flex,
-    dataset; scripts/train.py takes the size from the root config's dataset.n_grasps)."""
+    """Copy of the merged config without the mujoco sections rigid-fruit grasps do not depend on (flex, dataset)."""
     out = copy.deepcopy(cfg)
     out["mujoco"] = {k: v for k, v in out["mujoco"].items() if k not in ("flex", "dataset")}
     return out

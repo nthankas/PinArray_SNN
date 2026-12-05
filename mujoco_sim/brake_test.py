@@ -1,8 +1,7 @@
-"""The brake test of the gripper paper in simulation (Huh et al., IEEE RA-L 2026, Fig. 6).
+"""Brake test of the gripper paper in simulation (Huh et al., IEEE RA-L 2026, Fig. 6).
 
-One finger closes at constant speed until its pins have been pushed 10 mm against a rigid plate,
-then stops; the force on the plate is recorded. The pins also carry the tip spring, which the
-paper's pins did not have.
+One finger closes at constant speed until its pins are pushed 10 mm into a rigid plate, then stops; the force
+on the plate is recorded. Unlike the paper's pins, these also carry the tip spring.
 """
 from __future__ import annotations
 

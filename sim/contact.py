@@ -1,16 +1,13 @@
 """Per-pin contact physics and the finger closing profile.
 
-Every pin contact is an independent flesh spring k_f,i in series with the pin spring k_s
-(Winkler). With finger travel d and first-touch travel h_i, the travel past contact
-g_i = d - h_i splits into pin slide x_i and fruit dent delta_i with F_i = k_s x_i = k_f,i delta_i:
+Each contact is an independent flesh spring k_f,i in series with the pin spring k_s (Winkler). The travel
+past first touch, g_i = d - h_i, splits into pin slide x_i and fruit dent delta_i:
 
     free pin:      F_i = k_eff,i g_i,  k_eff,i = k_s k_f,i / (k_s + k_f,i)
     bottomed out:  x_i = stroke,       F_fruit,i = k_f,i (g_i - stroke)
 
-The pin bottoms out at g* = stroke (1 + k_s / k_f,i), where both forms equal k_s * stroke, so the
-force is continuous. The sensed force is k_s x_i and saturates at k_s * stroke; the force on
-the fruit keeps rising. With viscoelasticity a damper c_i = tau k_f,i sits in parallel with each
-flesh spring (Kelvin-Voigt).
+The sensed force k_s x_i saturates at k_s * stroke; the force on the fruit keeps rising. With viscoelasticity
+a damper c_i = tau k_f,i sits in parallel with each flesh spring (Kelvin-Voigt).
 """
 from __future__ import annotations
 
@@ -57,8 +54,7 @@ def pin_response_kelvin_voigt(g, k_f, k_s: float, stroke: float, tau: float, dt:
     """Kelvin-Voigt (x_pin, f_fruit) for g [T, P], implicit Euler in time.
 
     Below the stroke each step is c (delta_n - delta_{n-1}) / dt = k_s (g_n - delta_n) - k_f delta_n,
-    a first-order linear filter of g, so it runs through lfilter. If any pin would exceed its
-    stroke the general time loop is used instead.
+    a first-order linear filter of g (lfilter). If any pin exceeds its stroke the time loop runs instead.
     """
     g = np.clip(g, 0.0, None)
     k_f = np.asarray(k_f, dtype=float)

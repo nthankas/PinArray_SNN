@@ -50,9 +50,9 @@ def simulate_grasp(cfg: dict, h: np.ndarray, k_f: np.ndarray,
                    rng_noise: np.random.Generator | None = None) -> dict:
     """One closing and hold, given first-touch travels h and stiffnesses k_f.
 
-    The physics runs at closing.sim_rate_hz and the sensor samples it at sensor.sample_rate_hz,
-    from pre_contact_s before the first contact. Event indices are the first sensor sample at or
-    after the event. Without rng_noise the readings are the noise-free sensed force.
+    The physics runs at closing.sim_rate_hz; the sensor samples it at sensor.sample_rate_hz from pre_contact_s
+    before the first contact. Event indices are the first sensor sample at or after the event. Without
+    rng_noise the readings are the noise-free sensed force.
     """
     g, c = cfg["gripper"], cfg["closing"]
     k_s, stroke = float(g["k_s"]), float(g["stroke_mm"])
@@ -138,9 +138,8 @@ def generate_grasp(cfg: dict, index: int, split: str, pin_yz: np.ndarray) -> dic
 
 
 def sensor_part(cfg: dict, data: dict, idx: np.ndarray) -> np.ndarray:
-    """Offset, drift and noise in the readings of grasps idx of data, as the sensor settings of cfg would make them
-    [n, T, P], zero padded. Both simulators draw them from the grasp's stream 3 and add them to the sensed force, so
-    no physics is rerun and MuJoCo datasets work too."""
+    """Offset, drift and noise of grasps idx under the sensor settings of cfg [n, T, P], zero padded. Both
+    simulators draw them from the grasp's stream 3 and add them to the sensed force, so no physics is rerun."""
     out = np.zeros((len(idx), data["X"].shape[1], data["X"].shape[2] - 1), dtype=np.float32)
     for j, i in enumerate(idx):
         n = int(data["lengths"][i])

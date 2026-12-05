@@ -1,10 +1,8 @@
-"""Deformable fruit for MuJoCo (test sets only): a tetrahedral flex with continuum elasticity.
+"""Deformable fruit for MuJoCo (test sets only): a sim.geometry.Fruit meshed into tets and added as a 3D flex.
 
-The fruit has the shape of a sim.geometry.Fruit, meshed here (surface points plus a body-centred
-cubic lattice inside, joined by a Delaunay triangulation) and handed to MuJoCo as a 3D flex. A
-core around the fruit axis (a stone) is fixed. The material is Stable Neo-Hookean (elastic3d 1,
-experimental in MuJoCo): the default, Saint Venant-Kirchhoff, buckles under a 4 mm tip from about
-1 mm of dent. Units are mm, N, s and MPa; add_flex and regularise_mass convert to SI.
+Mesh: surface points plus a body-centered cubic lattice, joined by Delaunay; a core around the axis is fixed.
+Material: Stable Neo-Hookean (elastic3d 1, experimental in MuJoCo), because the default Saint Venant-Kirchhoff
+buckles under a 4 mm tip from about 1 mm of dent. Units: mm, N, s, MPa; add_flex and regularise_mass convert to SI.
 """
 from __future__ import annotations
 
@@ -41,8 +39,7 @@ class TetMesh:
 
 
 def _surface_points(fruit: Fruit, h_of, h_min: float) -> np.ndarray:
-    """Surface points (body frame) about h_of(point) apart: rings along the profile, each filled at
-    the spacing asked for at its own points."""
+    """Surface points (body frame) about h_of(point) apart, in rings along the profile."""
     u = -np.cos(np.linspace(0.0, np.pi, 4001))
     r, z = fruit.radius(u), u * fruit.length / 2.0
     s = np.concatenate([[0.0], np.cumsum(np.hypot(np.diff(r), np.diff(z)))])
@@ -51,7 +48,7 @@ def _surface_points(fruit: Fruit, h_of, h_min: float) -> np.ndarray:
     while True:
         r_now, z_now = np.interp(s_now, s, r), np.interp(s_now, s, z)
         ring = np.column_stack([r_now * np.cos(phi), r_now * np.sin(phi), np.full(72, z_now)])
-        s_now += 0.866 * max(float(np.min(h_of(ring))), h_min)    # the finest size asked for on this ring
+        s_now += 0.866 * max(float(np.min(h_of(ring))), h_min)    # finest spacing on this ring
         if s_now > s[-1] - 0.5 * h_min:
             break
         k += 1
@@ -71,8 +68,8 @@ def _surface_points(fruit: Fruit, h_of, h_min: float) -> np.ndarray:
 
 
 def _lattice_points(fruit: Fruit, h_of, h_min: float, levels: int) -> np.ndarray:
-    """Interior points (body frame): nested body-centred cubic lattices of cell edge a 2^l. A level-(l+1)
-    point is also a level-l point, so keeping points where the local size allows their level grades the set."""
+    """Interior points (body frame): nested body-centered cubic lattices of cell edge a 2^l, each level kept
+    where h_of allows its spacing. A level-(l+1) point is also a level-l point, so the levels grade smoothly."""
     a = h_min * 2.0 / np.sqrt(3.0)             # cell edge whose nearest neighbours are h_min apart
     half = np.array([fruit.width / 2.0, fruit.width / 2.0, fruit.length / 2.0])
     keep = []
@@ -91,9 +88,9 @@ def _lattice_points(fruit: Fruit, h_of, h_min: float, levels: int) -> np.ndarray
 
 def make_mesh(fruit: Fruit, h_fine: float = 2.0, h_coarse: float | None = None, fine_depth: float = 5.0,
               reach: float | None = None, growth: float = 1.0, core_fraction: float = 0.35, seed: int = 0) -> TetMesh:
-    """Tetrahedral mesh: spacing h_fine down to fine_depth below the surface and, with `reach`, only
-    within that distance along x of the fruit's leftmost and rightmost points (where the pins press);
-    elsewhere growing by `growth` per mm up to h_coarse. Points inside the shape scaled by core_fraction are fixed."""
+    """Tetrahedral mesh with spacing h_fine down to fine_depth below the surface (with `reach`, only within that
+    x distance of the fruit's leftmost and rightmost points), growing by `growth` per mm up to h_coarse elsewhere.
+    Points inside the shape scaled by core_fraction are fixed."""
     plain = Fruit(fruit.width, fruit.length, fruit.taper)
     h_coarse = h_fine if h_coarse is None else max(h_coarse, h_fine)
     levels = int(np.floor(np.log2(h_coarse / h_fine) + 1e-9)) + 1
@@ -104,7 +101,7 @@ def make_mesh(fruit: Fruit, h_fine: float = 2.0, h_coarse: float | None = None, 
     x_lo, x_hi = x_dense.min(), x_dense.max()
 
     def depth(q):
-        """Rough depth below the surface: 1 - the smallest scale at which q is still inside, times r_ref."""
+        """Approximate depth below the surface: (1 - smallest scale at which q is still inside) * r_ref."""
         lo, hi = np.zeros(len(q)), np.ones(len(q))
         for _ in range(24):
             mid = 0.5 * (lo + hi)
@@ -115,7 +112,7 @@ def make_mesh(fruit: Fruit, h_fine: float = 2.0, h_coarse: float | None = None, 
     def h_of(q):
         excess = depth(q) - fine_depth
         if reach is not None:
-            x = q @ fruit.rot[0]                # world x relative to the fruit centre
+            x = q @ fruit.rot[0]                # world x relative to the fruit center
             excess = np.maximum(excess, np.minimum(x - x_lo, x_hi - x) - reach)
         return np.minimum(h_fine + growth * np.clip(excess, 0.0, None), h_coarse)
 
@@ -129,17 +126,16 @@ def make_mesh(fruit: Fruit, h_fine: float = 2.0, h_coarse: float | None = None, 
     # drop tets outside the surface (where it is slightly concave) and flat hull tets
     tets = tets[(plain.implicit(body[tets].mean(axis=1)) < 0.0) & (TetMesh(body, tets, 0, None, body).quality() > 0.02)]
     pinned = np.flatnonzero(plain.implicit(body / core_fraction) < 0.0)
-    if len(pinned) < 4:                         # coarse mesh: take the points nearest the centre
+    if len(pinned) < 4:                         # coarse mesh: take the points nearest the center
         pinned = np.argsort(np.linalg.norm(body, axis=1))[:4]
     return TetMesh(body @ fruit.rot.T + fruit.center, tets, len(surf), pinned, body)
 
 
 def add_flex(spec, mesh: TetMesh, young_mpa: float, poisson: float, damping_s: float = 0.0,
              impedance: float = 0.99, solref_s: float = 0.002, contype: int = 1, conaffinity: int = 1) -> None:
-    """Add the fruit to an MjSpec, with the solver settings a flex needs: one point-mass body per free
-    vertex and the flex that joins them (what <flexcomp type="direct"> expands to, written out because
-    the material switch only exists on the spec). damping_s is the Kelvin-Voigt tau. Gravity is off,
-    because the vertex masses are numerical (regularise_mass)."""
+    """Add the fruit to an MjSpec with the solver settings a flex needs: one point-mass body per free vertex and
+    the flex joining them (<flexcomp type="direct"> written out, because the material switch only exists on the
+    spec). damping_s is the Kelvin-Voigt tau. Gravity is off: the vertex masses are numerical (regularise_mass)."""
     spec.option.integrator = mujoco.mjtIntegrator.mjINT_DISCRETE     # the only one that integrates flex elasticity
     spec.option.solver, spec.option.tolerance, spec.option.iterations = mujoco.mjtSolver.mjSOL_CG, 1e-6, 100
     spec.option.gravity = [0.0, 0.0, 0.0]
@@ -158,7 +154,7 @@ def add_flex(spec, mesh: TetMesh, young_mpa: float, poisson: float, damping_s: f
             body.add_joint(type=mujoco.mjtJoint.mjJNT_SLIDE, axis=axis)
         names.append(body.name)
     flex = spec.add_flex()
-    # with a radius of exactly 0 MuJoCo draws the smooth skin black, so a hair's width is used
+    # radius > 0: at exactly 0 MuJoCo draws the smooth skin black
     flex.name, flex.dim, flex.radius, flex.rgba = "fruit", 3, 0.05 * MM, [0.80, 0.12, 0.15, 1.0]
     flex.vertbody, flex.vert, flex.elem = names, local.ravel(), mesh.tets.ravel()
     flex.young, flex.poisson, flex.damping, flex.elastic3d = young_mpa * MPA, poisson, damping_s, 1
@@ -170,9 +166,9 @@ def add_flex(spec, mesh: TetMesh, young_mpa: float, poisson: float, damping_s: f
 def regularise_mass(model, mesh: TetMesh, young_mpa: float, poisson: float, ratio: float, damping_s: float) -> None:
     """Give every free vertex the mass ratio * (h^2 + h * damping_s) * its elastic stiffness.
 
-    The grasp is quasi-static, but the mass conditions MuJoCo's implicit step (M + (h^2 + h damping) K):
-    with real masses (milligrams per vertex) the solve stops converging and the contacts, whose
-    stiffness MuJoCo scales by the vertex mass, become far too soft.
+    The grasp is quasi-static, but the mass conditions MuJoCo's implicit step (M + (h^2 + h damping) K): with
+    real masses (milligrams per vertex) the solve stops converging and the contacts, whose stiffness MuJoCo
+    scales by the vertex mass, become far too soft.
     """
     p = mesh.points[mesh.tets] * MM
     stiff = np.zeros(len(mesh.points))
@@ -192,9 +188,9 @@ def regularise_mass(model, mesh: TetMesh, young_mpa: float, poisson: float, rati
 
 
 def soften_patches(model, mesh: TetMesh, patches, young_mpa: float, poisson: float) -> None:
-    """Modulus factor * young_mpa in the tets whose centroid lies in a patch (body-frame centre, radius,
-    factor; the softest wins). MuJoCo has one modulus per flex but one row of material data per tet
-    (flex_stiffness), so those rows are copied from a second compilation with the lower modulus."""
+    """Set the modulus to factor * young_mpa in the tets whose centroid lies in a patch (body-frame center,
+    radius, factor; the softest wins). MuJoCo has one modulus per flex but one flex_stiffness row per tet, so
+    those rows are copied from a second compilation with the lower modulus."""
     n_elem, adr = int(model.flex_elemnum[0]), int(model.flex_elemadr[0])
     rows = model.flex_stiffness.reshape(int(model.nflexelem), -1)
     cen = mesh.body_points[mesh.tets].mean(axis=1)
@@ -209,11 +205,11 @@ def soften_patches(model, mesh: TetMesh, patches, young_mpa: float, poisson: flo
 
 
 class FlexFruit:
-    """Deformable fruit plug-in for the grasp runner (give the runner flex_run_config(cfg)).
+    """Deformable fruit plug-in for run_grasp (pass it flex_run_config(cfg)).
 
-    The modulus makes a flat tip pressed squarely into the fruit see the stiffness of the firm pins,
-    via the measured ratio to the half-space value 2 E a / (1 - nu^2). Per-pin variation is not
-    reproduced; the soft patches of `shape` become regions of lower modulus.
+    Young's modulus is set so a pin sees the stiffness of the firm pins, via flex.stiffness_ratio times the
+    half-space value 2 E a / (1 - nu^2). Per-pin variation is not reproduced; soft patches become regions of
+    lower modulus.
     """
     tip_collision = (0, 1)       # tips are hit by the flex but not by each other
 
@@ -241,22 +237,20 @@ class FlexFruit:
 
 
 def flex_run_config(cfg: dict) -> dict:
-    """Copy of cfg at flex.sim_rate_hz: the flex is far more expensive per step and, integrated
-    implicitly, does not need 1 kHz."""
+    """Copy of cfg at flex.sim_rate_hz: the flex is expensive per step and, integrated implicitly, does not need 1 kHz."""
     out = copy.deepcopy(cfg)
     out["closing"]["sim_rate_hz"] = float(cfg["mujoco"]["flex"]["sim_rate_hz"])
     return out
 
 
 def run_flex_grasp(cfg: dict, shape: Fruit, k_f, rng_noise=None, on_step=None) -> dict:
-    """One grasp on the flex fruit. The fingers start just far enough out for the untouched
-    pre_contact_s of the recording, which saves about 40 % of the steps; the travels are shifted
-    back, so the result reads as if they had started fully open."""
+    """One grasp on the flex fruit. The fingers start just far enough out for the pre_contact_s of untouched
+    recording (about 40 % fewer steps); the travels are shifted back as if they had started fully open."""
     run_cfg = flex_run_config(cfg)
     c = run_cfg["closing"]
     shift = 0.0
     h, _ = contact_travel(shape, pin_grid(cfg), c["open_gap_mm"])
-    # a flat tip on a slanted surface touches up to about 1 mm before its centre ray does
+    # a flat tip on a slanted surface touches up to about 1 mm before its center ray does
     start = np.nanmin(h) - c["pre_contact_s"] * c["slow_speed_mm_s"] - 1.5
     if start > (c["open_gap_mm"] - c["slow_zone_gap_mm"]) / 2.0:
         shift = float(start)

@@ -1,10 +1,9 @@
 """Rigid fruit with soft contacts: the tapered ellipsoid of sim/geometry.py as a fixed MuJoCo body.
 
-The surface is a convex triangle mesh; the fruit's softness is that of the contact between a
-pin tip and the mesh, one contact pair per pin. MuJoCo's contact force is defined in
-acceleration space: with impedance d constant over penetration and w the inverse weight of the
-two bodies, the direct solref stiffness = k_f * 1000 * (1 - d) * w gives a contact of k_f N/mm
-along the normal (tests/test_mujoco.py measures it within 0.1 %), damping = tau * stiffness.
+The surface is a convex triangle mesh with one contact pair per pin; the contact carries the flesh stiffness.
+MuJoCo defines contact force in acceleration space: with impedance d constant over penetration and w the
+inverse weight of the two bodies, direct solref stiffness = k_f * 1000 * (1 - d) * w gives k_f N/mm along the
+normal (tests/test_mujoco.py: within 0.1 %), and damping = tau * stiffness.
 """
 from __future__ import annotations
 
@@ -27,10 +26,10 @@ def contact_solref(k_f, tau: float, impedance: float, invweight) -> tuple[np.nda
 
 
 def pin_stiffness(rng: np.random.Generator, cfg: dict, k_base: float, shape: Fruit, pin_yz: np.ndarray):
-    """Per-pin flesh stiffness drawn as the analytic simulator draws it: (k_f [2P], in_patch [2P]).
+    """Per-pin flesh stiffness drawn as in the analytic simulator: (k_f [2P], in_patch [2P]).
 
-    The points are where each pin is expected to touch: the ray from the pin centre, or, for a
-    pin whose centre ray misses, the ray from the point of its tip face nearest the fruit's axis.
+    Evaluated where each pin is expected to touch: the ray from the pin center or, if that misses, the ray
+    from the point of its tip face nearest the fruit's axis.
     """
     tip_radius = 0.5 * float(cfg["mujoco"]["gripper"]["tip_diameter_mm"] or cfg["gripper"]["pin_diameter_mm"])
     open_gap = cfg["closing"]["open_gap_mm"]
@@ -93,7 +92,7 @@ class ContactFruit:
         body.add_geom(name="fruit", type=mujoco.mjtGeom.mjGEOM_MESH, meshname="fruit", rgba=[0.80, 0.16, 0.20, 1.0],
                       contype=0, conaffinity=0)
         # One contact point per pin: with several (MuJoCo's default for a flat face on a mesh) each
-        # point would carry its own spring and the pin would see a multiple of k_f.
+        # would carry its own spring and the pin would see a multiple of k_f.
         spec.option.disableflags |= mujoco.mjtDisableBit.mjDSBL_MULTICCD
         d = float(s["impedance"])
         for tip in gripper.tip_geoms:
