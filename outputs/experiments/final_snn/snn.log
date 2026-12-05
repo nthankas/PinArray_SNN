@@ -104,3 +104,4 @@ SNN on cuda: 22745 parameters, 150 epochs, 2100 train grasps
   epoch  50  train 0.1541  val 0.1385  (best 0.1385 at 50)
   epoch  60  train 0.1270  val 0.1414  (best 0.1287 at 59)
   epoch  70  train 0.1208  val 0.1440  (best 0.1236 at 69)
+  epoch  80  train 0.1165  val 0.1550  (best 0.1218 at 79)

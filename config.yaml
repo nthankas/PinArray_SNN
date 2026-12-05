@@ -17,8 +17,8 @@ gripper:
   pins_per_side: 5            # 5 x 5 grid per finger, 2 fingers -> 50 pins
   pitch_mm: 7.5               # CAD: pin center-to-center spacing
   face_mm: 57.0               # CAD: short side of the 76 x 57 mm guide plate (grid centered on it)
-  pin_diameter_mm: 4.0        # CAD: tip collar (rod is 3 mm). Documented only: contact is ray-cast
-                              #   from the pin center
+  pin_diameter_mm: 4.0        # CAD: tip collar (rod is 3 mm). MuJoCo: the tip diameter unless
+                              #   mujoco.gripper.tip_diameter_mm is set. Analytic simulator: not used
   k_s: 0.5                    # pin spring stiffness [N/mm]
   stroke_mm: 10.0             # PLACEHOLDER: pin slide at which it bottoms out and acts rigid
 
