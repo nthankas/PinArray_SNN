@@ -52,6 +52,7 @@ Run from the repo root. Each command has `--help`.
 | `python scripts/evaluate.py index` | one row per result file |
 | `python scripts/simulate.py grasp [--config configs/cage10_lstm_config.yaml] [--view] [--fruit deformable]` | one MuJoCo grasp: summary, force plot, viewer |
 | `python scripts/simulate.py data --split test --seed 0 [--brake-pressure 31] [--fruit deformable] --out <file>` | a MuJoCo dataset; with `--split test` and a training run's seed, the same fruits as its test split |
+| `MUJOCO_GL=egl python -m scripts.caging.grasp_gif 0.33 [brake kPa] [seed]` | an animated grasp of a fruit of that stiffness [N/mm] with the running stiffness estimate and class of the SNN and the LSTM on its input (`outputs/figures/grasp_*.gif`) |
 | `python scripts/simulate.py brake-test` | the brake test of the gripper paper in simulation |
 
 On a laptop RTX 5050, one caging seed takes about 30 to 50 minutes for an LSTM and about 5.5 hours for the SNN.
