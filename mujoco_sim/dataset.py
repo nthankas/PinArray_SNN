@@ -34,6 +34,14 @@ def brake_pressure(seed: int, index: int, pressures) -> float:
     return float(np.random.default_rng([int(seed), index, 5]).uniform(*pressures))
 
 
+def brake_pressures(cfg: dict, data: dict) -> np.ndarray:
+    """The brake pressure [kPa] of every grasp of a dataset made with cfg (one pressure per grasp)."""
+    g = cfg["mujoco"]["gripper"]
+    if g.get("brake_pressure_range_kPa"):
+        return np.array([brake_pressure(cfg["seed"], i, g["brake_pressure_range_kPa"]) for i in data["grasp_index"]], dtype=np.float32)
+    return np.full(len(data["lengths"]), g["brake_pressure_kPa"], dtype=np.float32)
+
+
 def generate_grasp(cfg: dict, index: int, split: str, pin_yz: np.ndarray, fruit: str = "rigid") -> dict:
     """Grasp number `index` in MuJoCo, fully determined by (cfg.seed, index)."""
     rng_label, rng_geom, rng_stiff, rng_noise = (np.random.default_rng([int(cfg["seed"]), index, s])

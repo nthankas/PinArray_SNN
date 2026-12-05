@@ -21,7 +21,8 @@ def load_model(kind: str, weights, n_pins: int, device: str):
     pool = "attention" if "score.weight" in state else "mean"
     if kind == "snn":
         model = PinSNN(n_pins, state["fc1.weight"].shape[0], pool, "adlif" if "adapt_rho" in state else "lif",
-                       "fc1.bias" in state, channels=state["fc1.weight"].shape[1])
+                       "fc1.bias" in state, channels=state["fc1.weight"].shape[1],
+                       threshold="learned" if "threshold" in state else "fixed")
     else:
         model = PinLSTM(n_pins, state["lstm.weight_hh_l0"].shape[1], state["lstm.weight_ih_l0"].shape[1], pool)
     model.load_state_dict(state)
@@ -29,11 +30,12 @@ def load_model(kind: str, weights, n_pins: int, device: str):
 
 
 class PinLSTM(nn.Module):
-    def __init__(self, n_pins: int, hidden: int, channels: int = 2, pool: str = "attention"):
+    def __init__(self, n_pins: int, hidden: int, channels: int = 2, pool: str = "attention", dropout: float = 0.0):
         """channels: inputs per pin, 2 for readings (reading, travel), 4 for spikes (see pin_view)."""
         super().__init__()
         self.n_pins = n_pins
         self.lstm = nn.LSTM(channels, hidden, batch_first=True)
+        self.drop = nn.Dropout(dropout)                            # on the LSTM outputs, training only
         self.score = nn.Linear(hidden, 1) if pool == "attention" else None
         # Tanh, not ReLU: with ReLU a large step could switch every head unit off for good.
         self.head = nn.Sequential(nn.Linear(hidden, hidden), nn.Tanh(), nn.Linear(hidden, 1))
@@ -42,7 +44,7 @@ class PinLSTM(nn.Module):
         x = pin_view(x.float(), self.n_pins)                       # [B, T, P, channels]
         b, t, p, c = x.shape
         h, _ = self.lstm(x.transpose(1, 2).reshape(b * p, t, c))
-        h = h.view(b, p, t, -1)
+        h = self.drop(h).view(b, p, t, -1)
         if self.score is None:
             pooled = h.mean(dim=1)
         else:
@@ -65,13 +67,13 @@ class _Spike(torch.autograd.Function):
         return grad / (ctx.slope * u.abs() + 1.0) ** 2, None
 
 
-def neuron_step(m, s, w, current, beta, rho, gain_m, gain_s, slope: float):
+def neuron_step(m, s, w, current, beta, rho, gain_m, gain_s, slope: float, thr=1.0):
     """One time step of a layer: (potential, spike, adaptation) from the previous ones and the input current.
     w is subtracted scaled by the leak (1 - beta): a steady input I then settles at I / ((1 - beta)(1 + a))
     instead of I / (1 - beta), at most halved, as in the paper."""
-    m = beta * m + current - s.detach()
+    m = beta * m + current - thr * s.detach()
     m = m - (1 - beta) * w
-    s = _Spike.apply(m - 1.0, slope)
+    s = _Spike.apply(m - thr, slope)
     return m, s, rho * w + gain_m * m + gain_s * s
 
 
@@ -93,7 +95,7 @@ class PinSNN(nn.Module):
     """
 
     def __init__(self, n_pins: int, hidden: int, pool: str = "mean", neuron: str = "lif", bias: bool = True,
-                 beta_range=(0.8, 0.995), slope: float = 10.0, channels: int = 4):
+                 beta_range=(0.8, 0.995), slope: float = 10.0, channels: int = 4, threshold: str = "fixed"):
         super().__init__()
         self.n_pins, self.hidden, self.slope = n_pins, hidden, slope
         self.record = False
@@ -109,6 +111,8 @@ class PinSNN(nn.Module):
         self.beta_out = nn.Parameter(torch.tensor(4.0))            # sigmoid(4) = 0.98
         self.score = nn.Linear(hidden, 1) if pool == "attention" else None
         self.adaptive = neuron == "adlif"
+        if threshold == "learned":                                # per neuron, start at 1; a spike resets by it
+            self.threshold = nn.Parameter(torch.ones(3, hidden))
         if self.adaptive:                                          # one row per spiking layer
             # rho 0.967..0.9975: the adaptation forgets over about 30 to 400 steps (0.75 to 10 s)
             self.adapt_rho = nn.Parameter(torch.empty(3, hidden).uniform_(0.967, 0.9975))
@@ -125,6 +129,8 @@ class PinSNN(nn.Module):
             rho = self.adapt_rho.clamp(0, 1)
             gain_m, gain_s = (1 - rho) * self.adapt_a.clamp(0, 1), (1 - rho) * self.adapt_b.clamp(0, 2)
 
+        thr = self.threshold.clamp(min=0.1) if hasattr(self, "threshold") else [1.0] * 3
+
         def layer(i: int, currents: torch.Tensor, rec: nn.Module | None = None, potentials: bool = False):
             """Spikes [T, rows, hidden] of spiking layer i driven by currents [T, rows, hidden] (and its
             potentials, if asked for; else None).
@@ -137,7 +143,7 @@ class PinSNN(nn.Module):
             for current in currents.unbind(0):
                 if rec is not None:
                     current = current + rec(s)
-                m, s, w = step(m, s, w, current, betas[i], rho[i], gain_m[i], gain_s[i], self.slope)
+                m, s, w = step(m, s, w, current, betas[i], rho[i], gain_m[i], gain_s[i], self.slope, thr[i])
                 ss.append(s)
                 if potentials:
                     ms.append(m)

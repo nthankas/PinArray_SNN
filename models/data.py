@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from baselines.physics import travel_cut_indices
+from baselines.physics import estimate_pins, fruit_stiffness, travel_cut_indices
 from encoding.delta import change_inputs, encode_grasps
 
 
@@ -38,7 +38,7 @@ def lstm_inputs(data: dict, cfg: dict) -> np.ndarray:
     x[..., :-1] /= m["force_scale_N"]
     x[..., -1] /= m["travel_scale_mm"]
     x[np.arange(x.shape[1])[None, :] >= data["lengths"][:, None]] = 0.0
-    return x
+    return with_brake(x, data, cfg)
 
 
 def snn_inputs(data: dict, cfg: dict) -> np.ndarray:
@@ -49,7 +49,53 @@ def snn_inputs(data: dict, cfg: dict) -> np.ndarray:
     if cfg["encoding"].get("travel_step_mm"):
         step = travel_steps(data["X"], lengths, cfg)
         X, lengths = per_travel_step(X, lengths, step), step[np.arange(len(step)), lengths - 1] + 1
-    return (change_inputs if mode == "changes" else encode_grasps)(X, lengths, cfg)
+    return with_brake((change_inputs if mode == "changes" else encode_grasps)(X, lengths, cfg), data, cfg)
+
+
+def with_brake(x: np.ndarray, data: dict, cfg: dict) -> np.ndarray:
+    """x with more signals per pin, each a block of P + 1 channels like x's own (see pin_view).
+    models.grid_inputs: the mean of the pin's signal over its neighbours on the finger's grid, and the pin's
+    distance from the middle of the grid (0 to 1), so a model can tell the pins that meet the fruit head on
+    from those at its sides. models.brake_input_kPa: the grasp's brake pressure (data["brake_kPa"]) divided by
+    it, at every step. The gripper sets the pressure, so a model may be told it."""
+    m, blocks = cfg["models"], [x]
+    n_all = data["X"].shape[2]
+    if m.get("grid_inputs"):
+        side = int(round(((n_all - 1) / 2) ** 0.5))
+        iz, iy = np.divmod(np.arange(side * side), side)
+        near = (np.abs(iz[:, None] - iz) + np.abs(iy[:, None] - iy) == 1).astype(np.float32)
+        near = np.kron(np.eye(2, dtype=np.float32), near / near.sum(axis=1, keepdims=True))     # both fingers
+        centre = (side - 1) / 2
+        radius = np.tile(np.hypot(iz - centre, iy - centre) / np.hypot(centre, centre), 2).astype(np.float32)
+        zero = np.zeros((*x.shape[:2], 1), dtype=np.float32)
+        blocks += [x[..., :n_all - 1] @ near.T, zero, np.broadcast_to(radius, (*x.shape[:2], n_all - 1)), zero]
+    if m.get("brake_input_kPa"):
+        brake = (np.asarray(data["brake_kPa"], dtype=np.float32) / m["brake_input_kPa"])[:, None, None]
+        blocks.append(np.broadcast_to(brake, (*x.shape[:2], n_all)))
+    return np.concatenate(blocks, axis=2, dtype=np.float32) if len(blocks) > 1 else x
+
+
+def formula_estimates(data: dict, cfg: dict) -> np.ndarray:
+    """The physics formula's fruit stiffness at each travel fraction as log(k / fruit.k_f_reference), clipped
+    to +-3 [N, F]; 0 where no pin gave a ramp."""
+    b = cfg["baseline"]
+    k = np.stack([fruit_stiffness(*estimate_pins(data["X"], travel_cut_indices(data, f), float(data["k_s"]),
+                                                 float(data["noise_sigma"]), b)) for f in b["travel_fractions"]], axis=1)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return np.nan_to_num(np.clip(np.log(k / cfg["fruit"]["k_f_reference"]), -3, 3)).astype(np.float32)
+
+
+def with_formula(x: np.ndarray, data: dict, cfg: dict, cuts: np.ndarray) -> np.ndarray:
+    """x with one more block when models.formula_input is set: the formula's latest estimate
+    (data["formula_logk"], see formula_estimates). The estimate of a travel fraction appears at its cut step
+    (cuts [N, F], in the steps of x) and stays until the next one; 0 before the first. Causal: the estimate at
+    a cut uses the samples up to that cut."""
+    if not cfg["models"].get("formula_input"):
+        return x
+    passed = (np.arange(x.shape[1])[None, :, None] >= cuts[:, None, :]).sum(axis=2)              # cuts reached [N, T]
+    est = np.concatenate([np.zeros((len(x), 1), dtype=np.float32), data["formula_logk"]], axis=1)
+    block = np.take_along_axis(est, passed, axis=1)[:, :, None]
+    return np.concatenate([x, np.broadcast_to(block, (*x.shape[:2], data["X"].shape[2]))], axis=2, dtype=np.float32)
 
 
 def travel_steps(X: np.ndarray, lengths: np.ndarray, cfg: dict) -> np.ndarray:

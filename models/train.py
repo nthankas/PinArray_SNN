@@ -21,7 +21,8 @@ from baselines.physics import peak_force_at, run_baseline, travel_cut_indices
 from sim.config import ROOT
 from sim.dataset import generate_dataset, ripeness_class, sensor_part
 
-from .data import cut_table, log_firmness, lstm_inputs, permute_pins, pin_symmetries, snn_inputs
+from .data import (cut_table, formula_estimates, log_firmness, lstm_inputs, permute_pins, pin_symmetries, snn_inputs,
+                   with_formula)
 from .nets import PinLSTM, PinSNN
 
 
@@ -176,20 +177,27 @@ def train_and_evaluate(kind: str, data: dict, cfg: dict, device: str, log=print)
         data = noisier(data, cfg)
         log(f"train and val grasps: noise x U{cfg['models'].get('train_noise_factor')}, drift x "
             f"U{cfg['models'].get('train_drift_factor')}; test grasps unchanged")
-    inputs = lstm_inputs(data, cfg) if kind == "lstm" else snn_inputs(data, cfg)
+    if cfg["models"].get("brake_input_kPa"):
+        from mujoco_sim.dataset import brake_pressures
+        data = {**data, "brake_kPa": brake_pressures(cfg, data)}
+    cut_steps = cut_table(data, fractions, None if kind == "lstm" else cfg)
+    if cfg["models"].get("formula_input"):
+        data = {**data, "formula_logk": formula_estimates(data, cfg)}
+    inputs = with_formula(lstm_inputs(data, cfg) if kind == "lstm" else snn_inputs(data, cfg), data, cfg, cut_steps)
     target = log_firmness(data)
     mean, std = float(target[data["train_idx"]].mean()), float(target[data["train_idx"]].std())
     x = torch.as_tensor(inputs, device=device)
     y = torch.as_tensor((target - mean) / std, device=device)
-    cuts = torch.as_tensor(cut_table(data, fractions, None if kind == "lstm" else cfg), device=device)
+    cuts = torch.as_tensor(cut_steps, device=device)
 
     if kind == "snn":
         model = PinSNN(n_pins, hp["hidden"], pool=hp["pool"], neuron=hp["neuron"], bias=hp["bias"],
-                       channels=2 * x.shape[2] // (n_pins + 1)).to(device)
+                       threshold=hp.get("threshold", "fixed"), channels=2 * x.shape[2] // (n_pins + 1)).to(device)
         if hp["init_rate"]:
             match_initial_rates(model, x[torch.as_tensor(data["train_idx"][:32], device=device)], hp["init_rate"], log)
     else:
-        model = PinLSTM(n_pins, hp["hidden"], channels=2 * x.shape[2] // (n_pins + 1), pool=hp["pool"]).to(device)
+        model = PinLSTM(n_pins, hp["hidden"], channels=2 * x.shape[2] // (n_pins + 1), pool=hp["pool"],
+                        dropout=hp.get("dropout", 0.0)).to(device)
     n_params = sum(p.numel() for p in model.parameters())
     log(f"{kind.upper()} on {device}: {n_params} parameters, {hp['epochs']} epochs, "
         f"{len(data['train_idx'])} train grasps")
