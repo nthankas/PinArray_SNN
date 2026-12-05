@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 def load_config(path: str | Path | None = None) -> dict:
     """The config as a nested dict. `base: <file>` (relative to the config) is loaded first and merged under it."""
     path = Path(path or ROOT / "config.yaml")
+    if not path.exists():                               # an experiment name: configs/<name>.yaml
+        path = ROOT / "configs" / f"{path}.yaml"
     with open(path, "r", encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
     base = cfg.pop("base", None)

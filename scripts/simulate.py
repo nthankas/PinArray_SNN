@@ -2,7 +2,8 @@
 """The MuJoCo simulator: one grasp to look at, datasets, and the paper's brake test. Plots and frames
 go to outputs/demo/ (frames need OpenGL: set MUJOCO_GL=egl if the default fails).
 
-    python scripts/simulate.py grasp --firmness 0.1 --width 38 --offset 0.5 2 -2 --tilt 5 -3 --view
+    python scripts/simulate.py grasp --config cage10_snn --brake-pressure 17 --view    # a caging grasp of the paper
+    python scripts/simulate.py grasp --firmness 0.1--width 38 --offset 0.5 2 -2 --tilt 5 -3 --view
     python scripts/simulate.py grasp --squeeze 9 --brake-pressure 24 --frames 3    # pins slide against the brake
     python scripts/simulate.py grasp --fruit deformable --patch 6 0.3               # soft patch under the left finger
     python scripts/simulate.py data --split test --seed 0 --brake-pressure 31 --out data/mujoco/test_31kPa_seed{seed}.npz
@@ -26,7 +27,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="command", required=True)
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--config", default=None, help="path to the root config.yaml")
+    common.add_argument("--config", default=None, help="config file or experiment name, e.g. cage10_snn (default: config.yaml)")
     common.add_argument("--fruit", choices=("rigid", "deformable"), default="rigid")
     add_brake_arguments(common)
     g = sub.add_parser("grasp", parents=[common], help="one grasp: summary, force plot, viewer, frames")

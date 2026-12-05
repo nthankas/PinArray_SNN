@@ -41,7 +41,7 @@ def main() -> None:
     args = ap.parse_args()
     name = args.experiment or args.name or ap.error("give an experiment name")
     kind = args.model or {"snn": "snn", "lstmchange": "lstm_spikes"}.get(name.rsplit("_", 1)[-1], "lstm")
-    config = args.config or (p if (p := resolve(f"configs/{name}.yaml")).exists() else None)
+    config = args.config or (name if resolve(f"configs/{name}.yaml").exists() else None)
     if args.compile:
         import triton
         from models import nets
