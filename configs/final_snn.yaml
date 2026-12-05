@@ -1,0 +1,6 @@
+# Extended SNN: told the pressure, neighbor inputs, learned thresholds.
+base: cage43_snn.yaml
+models:
+  snn: {threshold: learned}
+  brake_input_kPa: 43.0
+  grid_inputs: true

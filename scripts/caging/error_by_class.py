@@ -14,7 +14,7 @@ from sim.dataset import load_dataset, ripeness_class
 torch.set_num_threads(2)
 D = 'outputs/caging/'; C = 'configs/'; seed = int(sys.argv[1])
 FR = [0.1, 0.2, 0.4, 0.6, 0.999]
-cfg = load_config(C + 'cage10_lstm_config.yaml'); cfg['seed'] = seed
+cfg = load_config(C + 'cage10_lstm.yaml'); cfg['seed'] = seed
 data = load_dataset(cache_path(cfg)); y = data['y'].astype(int); te = data['test_idx']
 split = {k: v for k, v in data.items() if k not in ('X', 'fruit_force', 'd_measured')}; del data
 kt = split['fruit_k_f_base'][te]; yt = y[te]
@@ -26,7 +26,7 @@ for p in (24, 43):
     del other
     print('\n%d kPa   [per travel fraction %s] signed log error by true class c0 c1 c2 | predicted share c0 c1 c2 | acc' % (p, FR))
     for name, kind, conf in NETS:
-        c = load_config(f'{C}{conf}_config.yaml')
+        c = load_config(f'{C}{conf}.yaml')
         x = lstm_inputs(sub, c) if kind == 'lstm' else snn_inputs(sub, c)
         model, mean, std = load_model('snn' if kind == 'snn' else 'lstm', f'outputs/experiments/{conf}/{kind}_seed{seed}.pt', sub['X'].shape[2] - 1, 'cpu')
         lk = predict(model, torch.as_tensor(x), torch.as_tensor(cut_table(sub, FR, None if kind == 'lstm' else c)), 16).numpy() * std + mean

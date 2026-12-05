@@ -1,0 +1,5 @@
+# LSTM on the readings, brake 0 to 24 kPa per grasp (first caging runs).
+base: caging.yaml
+models:
+  lstm: {batch_size: 24}
+  batch_parts: 8

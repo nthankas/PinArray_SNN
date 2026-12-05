@@ -1,0 +1,3 @@
+# brake43_lstmchange plus each pin's neighbors and grid position.
+base: brake43_lstmchange.yaml
+models: {grid_inputs: true}

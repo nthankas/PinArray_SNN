@@ -12,7 +12,7 @@ GRID = np.linspace(0.0, 1.0, 101)                      # fraction of the travel 
 
 def one(task):
     p, index = task
-    cfg = rigid_config(load_config(C + 'cage10_lstm_config.yaml')); cfg['seed'] = seed
+    cfg = rigid_config(load_config(C + 'cage10_lstm.yaml')); cfg['seed'] = seed
     cfg['mujoco']['gripper']['brake_pressure_range_kPa'] = [p + 1e-9, p + 1e-9]
     g = generate_grasp(cfg, index, 'test', pin_grid(cfg))
     f, hold, both = g['f_fruit'], g['hold_start_idx'], g['both_contact_idx']

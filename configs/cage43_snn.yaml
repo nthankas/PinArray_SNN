@@ -1,0 +1,5 @@
+# SNN, brake 10 to 43 kPa per grasp.
+base: cage10_snn.yaml
+mujoco:
+  gripper:
+    brake_pressure_range_kPa: [10.0, 43.0]

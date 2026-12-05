@@ -1,0 +1,3 @@
+# cage10reg_lstmchange from other initial weights.
+base: cage10reg_lstmchange.yaml
+models: {init_seed: 1000}

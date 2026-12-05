@@ -5,11 +5,11 @@ whole contact area. About 46 CPU minutes per grasp, so each finished grasp is sa
 Usage: python -m scripts.caging.soft_fruit_data <seed> <start> <n_grasps> <workers>   |   ... <seed> assemble'''
 import copy, glob, os, pickle, sys, numpy as np, yaml
 from concurrent.futures import ProcessPoolExecutor, as_completed
-import sim.dataset as sim_dataset
+import sim.config, sim.dataset as sim_dataset
 from mujoco_sim.config import load_config
 from mujoco_sim.dataset import _worker, pin_grid
 D = 'outputs/caging/'; C = 'configs/'; seed = int(sys.argv[1]); os.makedirs(D + 'soft_grasps', exist_ok=True)
-c = yaml.safe_load(open(C + 'cage43_lstm_config.yaml'))
+c = sim.config.load_config(C + 'cage43_lstm.yaml')
 c['mujoco'] = {'gripper': {'brake_pressure_range_kPa': [10.0, 43.0], 'visual': 'none'}, 'flex': {'mesh': {'reach': 20.0}}}
 yaml.safe_dump(c, open(f'{D}soft43_seed{seed}.yaml', 'w'), sort_keys=False)
 cfg = load_config(f'{D}soft43_seed{seed}.yaml'); cfg['seed'] = seed

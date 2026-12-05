@@ -21,7 +21,7 @@ from sim.geometry import add_soft_patches, pin_grid
 C = 'configs/'; k_true = float(sys.argv[1]); kpa = float(sys.argv[2]) if len(sys.argv) > 2 else 17.0
 seed = int(sys.argv[3]) if len(sys.argv) > 3 else 0
 NETS = (('SNN', 'snn', 'cage10_snn', '#d6455d'), ("LSTM on the SNN's input", 'lstm_spikes', 'cage10_lstmchange', '#257de0'))
-cfg = load_config(C + 'cage10_lstm_config.yaml'); cfg['seed'] = seed
+cfg = load_config(C + 'cage10_lstm.yaml'); cfg['seed'] = seed
 cfg['mujoco']['gripper'].pop('brake_pressure_range_kPa', None); cfg['mujoco']['gripper']['brake_pressure_kPa'] = kpa
 cfg['closing'].pop('slow_speed_range_mm_s', None)
 edges = np.array(cfg['fruit']['class_edges_rel']) * cfg['fruit']['k_f_reference']           # overripe | ripe | unripe [N/mm]
@@ -51,7 +51,7 @@ sub = {'X': np.column_stack([res['force'], d]).astype(np.float32)[None], 'length
        'both_contact_idx': np.array([both]), 'hold_start_idx': np.array([stop])}
 FR = list(np.linspace(0.03, 0.999, 60)); est = {}
 for label, kind, conf, color in NETS:                       # each network's estimate using the data up to each travel fraction
-    c = load_config(f'{C}{conf}_config.yaml')
+    c = load_config(f'{C}{conf}.yaml')
     model, mean, std = load_model('snn' if kind == 'snn' else 'lstm', f'outputs/experiments/{conf}/{kind}_seed{seed}.pt', 50, 'cpu')
     est[label] = np.exp(predict(model, torch.as_tensor(snn_inputs(sub, c)), torch.as_tensor(cut_table(sub, FR, c)), 1).numpy()[0] * std + mean)
 x_est = np.array(FR) * span

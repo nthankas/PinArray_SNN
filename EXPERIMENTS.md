@@ -88,7 +88,7 @@ per first-layer weight per step (2 x 83 x 50 at 4.6 pJ = 38 nJ) gives 359 nJ per
 47, so the SNN needs 11 times less than the LSTM on the same input (579 uJ), not 12. Not recomputed by the script.
 
 **Regularized LSTM on changes (cage10reg_lstmchange, 2026-12-04).** Is the drop of the LSTM on changes at 43 kPa
-overfitting that regularization removes? `configs/cage10reg_lstmchange_config.yaml` is cage10_lstmchange with
+overfitting that regularization removes? `configs/cage10reg_lstmchange.yaml` is cage10_lstmchange with
 dropout 0.3 on the LSTM outputs and weight decay 1e-2 instead of 1e-4 (fixed in advance, not searched), seeds 0
 to 3, scored by `python -m scripts.caging.score_pressures <seed> cage10reg`. Test accuracy [%] when the fingers
 stop, per seed 0 / 1 / 2 / 3:

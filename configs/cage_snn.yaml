@@ -1,0 +1,5 @@
+# SNN, brake 0 to 24 kPa per grasp (first caging runs).
+base: caging.yaml
+encoding: {smooth_samples: 8, travel_step_mm: 0.05, travel_step_max_samples: 4, travel_threshold_mm: 0.02}
+models:
+  snn: {batch_size: 24, input: changes}

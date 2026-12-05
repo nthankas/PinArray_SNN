@@ -1,0 +1,12 @@
+# Caging grasps: what every caging experiment changes in the root config.
+base: ../config.yaml
+closing:
+  slow_speed_range_mm_s: [0.5, 2.0]
+  cage_gap_mm: 3.0
+models:
+  train_noise_factor: [1.0, 2.5]
+  train_drift_factor: [0.0, 6.0]
+  detrend_samples: 80
+mujoco:
+  gripper:
+    brake_pressure_range_kPa: [0.0, 24.0]

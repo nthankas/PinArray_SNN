@@ -1,0 +1,5 @@
+# cage10_lstmchange with dropout and more weight decay.
+base: cage10_lstmchange.yaml
+models:
+  weight_decay: 0.01
+  lstm: {dropout: 0.3}

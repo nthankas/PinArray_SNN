@@ -1,0 +1,6 @@
+# LSTM on the SNN's input (train with --model lstm_spikes), brake 10 to 24 kPa per grasp, slip-aware formula.
+base: cage_lstmchange.yaml
+baseline: {n_candidates: 128, slip_widths: 6}
+mujoco:
+  gripper:
+    brake_pressure_range_kPa: [10.0, 24.0]

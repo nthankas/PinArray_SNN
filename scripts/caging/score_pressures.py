@@ -15,7 +15,7 @@ from sim.dataset import load_dataset, ripeness_class
 torch.set_num_threads(2)
 D = 'outputs/caging/'; C = 'configs/'; seed = int(sys.argv[1]); tag = sys.argv[2] if len(sys.argv) > 2 else 'cage10'   # cage43: networks only
 FR = [0.05, 0.1, 0.2, 0.4, 0.6, 0.8, 0.999, 1.0]; PRESSURES = [p for p in (0, 7, 10, 11, 12, 13, 14, 17, 24, 43) if Path(f'data/mujoco/test_cage_{p}kPa_seed{seed}.npz').exists()]
-cfg = load_config(C + 'cage10_lstm_config.yaml'); cfg['seed'] = seed
+cfg = load_config(C + 'cage10_lstm.yaml'); cfg['seed'] = seed
 data = load_dataset(cache_path(cfg)); y = data['y'].astype(int); tr, te = data['train_idx'], data['test_idx']
 order = stiffness_order(cfg); k_s, sigma = float(data['k_s']), float(data['noise_sigma'])
 thresholds = []
@@ -37,7 +37,7 @@ for p in PRESSURES:
     for name, kind, conf in NETS:
         w = Path(f'outputs/experiments/{conf}/{kind}_seed{seed}.pt')
         if not w.exists(): continue
-        c = load_config(f'{C}{conf}_config.yaml')
+        c = load_config(f'{C}{conf}.yaml')
         x = lstm_inputs(sub, c) if kind == 'lstm' else snn_inputs(sub, c)
         model, mean, std = load_model('snn' if kind == 'snn' else 'lstm', w, sub['X'].shape[2] - 1, 'cpu')
         k = np.exp(predict(model, torch.as_tensor(x), torch.as_tensor(cut_table(sub, FR, None if kind == 'lstm' else c)), 16).numpy() * std + mean)
