@@ -7,7 +7,7 @@ from pathlib import Path
 
 from analysis.report import save, table
 
-# Settings the code used before they became config keys (EXPERIMENTS.md, experiments 04 and 05).
+# Defaults for result files written before these settings were config keys.
 OLD_DEFAULTS = {"lstm": {"pool": "attention"}, "snn": {"pool": "mean", "neuron": "lif", "bias": True, "init_rate": None}}
 PREFIXES = ("acc", "err", "base_acc")
 

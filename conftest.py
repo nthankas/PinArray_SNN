@@ -1,4 +1,4 @@
-"""Makes the project root importable when running pytest from anywhere in the repo."""
+"""Put the project root on sys.path so pytest runs from anywhere in the repo."""
 import sys
 from pathlib import Path
 

@@ -2,10 +2,9 @@
 
 Types: mac = multiply and add, mul, add (a synaptic event is one add), cmp = threshold
 comparison, other = exp, division, sigmoid and tanh. The SNN is counted dense (every weight
-matrix multiplied out at every step, as on a CPU or GPU) and event-driven, from the spikes that
-PinSNN records with `record` set: a spike costs one addition per synapse it reaches, and what is
-not spike-driven (attention, decay, threshold comparison, adaptation, layer 3's graded input,
-biases) is counted in full at every step.
+matrix at every step, as on a CPU or GPU) and event-driven from the spikes PinSNN records: one
+add per synapse a spike reaches; attention, decay, threshold comparison, adaptation, layer 3's
+graded input and biases are counted in full at every step.
 """
 from __future__ import annotations
 

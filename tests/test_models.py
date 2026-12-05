@@ -118,7 +118,7 @@ def test_spike_recording(cfg, data, options):
 
 
 def test_operation_counts():
-    """LSTM by hand (hidden 64, 2 inputs, attention: experiment 03); SNN events with every neuron spiking = dense weights."""
+    """LSTM by hand (hidden 64, 2 inputs, attention); SNN events with every neuron spiking = dense weights."""
     total = totals(lstm_operations(PinLSTM(50, 64)))
     gates, cell, attention, head = 50 * 4 * 64 * (2 + 64), 50 * 64, 2 * 50 * 64, 64 * 64 + 64
     assert total["mac"] == gates + cell + attention + head == 858_560
@@ -137,7 +137,7 @@ def test_operation_counts():
 
 def test_evaluation_helpers(cfg, data):
     """The regenerated sensor part is the readings minus the sensed force, more noise adds only noise, dead pins lose
-    their force; the force for an accuracy is read off the line; tables align."""
+    their force; the force for an accuracy is interpolated; tables align."""
     idx, louder = data["test_idx"], copy.deepcopy(cfg)
     sensor, X = sensor_part(cfg, data, idx), data["X"][idx]
     for j in (0, len(idx) - 1):

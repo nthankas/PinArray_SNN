@@ -1,9 +1,9 @@
 """The two learned models, PinLSTM ([B, T, 51] readings) and PinSNN ([B, T, 102] spikes), both -> [B, T].
 
-They share one layout, so the comparison is about the neuron and the input code: the same small
-recurrent network runs on every pin (its signal plus the travel), which lets the models cope with
-fruit positions they were not trained on; the pins are pooled ("attention": a weighted average
-whose weights the model computes, "mean") and a readout gives the standardised log firmness.
+Shared layout, so the comparison is about the neuron and the input code: one small recurrent
+network runs on every pin (its signal plus the travel), which copes with unseen fruit positions;
+the pins are pooled ("attention": learned weighted average, or "mean") and a readout gives the
+standardized log firmness.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from .data import pin_view
 
 def load_model(kind: str, weights, n_pins: int, device: str):
     """(model in eval mode, target mean, target std) from saved weights. The layout is read from the
-    weights, because the configs of the older experiments do not list all of it."""
+    weights, because older configs do not list all of it."""
     saved = torch.load(weights, map_location=device)
     state = saved["state_dict"]
     pool = "attention" if "score.weight" in state else "mean"
@@ -81,17 +81,18 @@ train_step = neuron_step        # scripts/train.py --compile replaces it; evalua
 
 
 class PinSNN(nn.Module):
-    """Leaky integrate-and-fire network trained with a surrogate gradient: per pin (shared weights)
-    4 spike inputs (or, channels=2, its reading and the travel as input current) -> LIF layer -> recurrent LIF layer; the pooled layer-2 spikes -> LIF layer ->
-    a leaky integrator without threshold, whose potential is the output.
+    """Leaky integrate-and-fire network trained with a surrogate gradient. Per pin (shared weights):
+    4 spike inputs (or, channels=2, reading and travel as input current) -> LIF layer -> recurrent
+    LIF layer; the pooled layer-2 spikes -> LIF layer -> a leaky integrator without threshold,
+    whose potential is the output.
 
-    The neuron is written out because snntorch.Leaky at every step was several times slower;
-    tests/test_models.py checks that it computes the same. Decays are learned and start spread
-    over `beta_range` per step, because some neurons have to remember for seconds. "adlif" adds
-    a slower adaptation variable w, (1 - beta) w subtracted each step, w <- rho w + (1 - rho)(a
-    potential + b spike) (Baronig et al., Nature Communications 2025). bias False: neurons only
-    fire in response to spikes. With `record` set, an evaluation pass stores `recorded` [B, T, 4]:
-    spikes of layers 1, 2 (summed over pins) and 3, and the layer-2 neuron indices that spiked on any pin.
+    The neuron is written out because snntorch.Leaky is several times slower; tests/test_models.py
+    checks that they agree. Decays are learned and start spread over `beta_range`, because some
+    neurons have to remember for seconds. "adlif" adds a slower adaptation variable w: (1 - beta) w
+    is subtracted each step and w <- rho w + (1 - rho)(a potential + b spike) (Baronig et al.,
+    Nature Communications 2025). bias False: neurons fire only in response to spikes. With `record`
+    set, an evaluation pass stores `recorded` [B, T, 4]: spikes of layers 1, 2 (summed over pins)
+    and 3, and the number of layer-2 neurons that spiked on any pin.
     """
 
     def __init__(self, n_pins: int, hidden: int, pool: str = "mean", neuron: str = "lif", bias: bool = True,
@@ -132,9 +133,8 @@ class PinSNN(nn.Module):
         thr = self.threshold.clamp(min=0.1) if hasattr(self, "threshold") else [1.0] * 3
 
         def layer(i: int, currents: torch.Tensor, rec: nn.Module | None = None, potentials: bool = False):
-            """Spikes [T, rows, hidden] of spiking layer i driven by currents [T, rows, hidden] (and its
-            potentials, if asked for; else None).
-            The layers run one after another over all steps, so the input from the layer below is one matrix
+            """(potentials or None, spikes [T, rows, hidden]) of spiking layer i driven by currents [T, rows, hidden].
+            Layers run one after another over all steps, so the input from the layer below is one matrix
             product; only the recurrent input is computed step by step. unbind, not currents[step]: indexing in
             the loop makes the backward pass build a full-size array of zeros at every step."""
             m = s = w = currents.new_zeros(currents.shape[1:])         # potential, last spike, adaptation
@@ -162,7 +162,7 @@ class PinSNN(nn.Module):
         for c in current.unbind(0):
             m_out = beta_out * m_out + c
             outputs.append(m_out)
-        if not self.training:                                       # count spikes when evaluating
+        if not self.training:
             # spikes per step of each neuron, averaged over this batch (layers 1 and 2: and over pins)
             self.neuron_rates = [s1.sum(dim=(0, 1)) / (t * b * p), s2.sum(dim=(0, 1)) / (t * b * p),
                                  s3.sum(dim=(0, 1)) / (t * b)]

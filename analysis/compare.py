@@ -2,8 +2,8 @@
 
 A run is "<experiment>/<model>" or "<experiment>" (each of its models), averaged over its seeds;
 its force at a travel fraction is the mean true peak force on the fruit up to that point. The
-physics baseline comes from the first run's files. The force for a target accuracy is read off
-the line through the (force, accuracy) points: linear interpolation, first crossing.
+physics baseline comes from the first run's files. The force for a target accuracy is linearly
+interpolated between the (force, accuracy) points, first crossing.
 """
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ def force_for_accuracy(force: np.ndarray, accuracy: np.ndarray, target: float) -
 def curve(label: str, files: list[dict], who: str) -> dict:
     """Seed-averaged test accuracy and error [%] and peak force [N] per fraction; who: model or baseline."""
     def mean(force: bool, key: str):
-        if force and any("peak_force_N" not in f for f in files):      # files from before forces were recorded
+        if force and any("peak_force_N" not in f for f in files):      # older result files have no forces
             return np.full(len(files[0]["fractions"]), np.nan)
         return np.mean([[r["test"][key] for r in (f["peak_force_N"] if force else f["results"][who])] for f in files], axis=0)
 

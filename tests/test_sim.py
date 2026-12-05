@@ -47,7 +47,7 @@ def test_geometry_and_missed_pins(cfg):
     zz = np.linspace(-19.9, 19.9, 2001)                    # the widest cross-section is the configured width
     lo, hi = ray_cast_x(Fruit(width=30.0, length=40.0, taper=0.45), np.zeros_like(zz), zz)
     assert np.nanmax(hi - lo) == pytest.approx(30.0, abs=1e-3)
-    pin_yz = pin_grid(cfg)                                 # contact travel: the centre pin first, both fingers alike
+    pin_yz = pin_grid(cfg)                                 # contact travel: the center pin first, both fingers alike
     h, _ = contact_travel(Fruit(width=30.0, length=36.0, taper=0.0), pin_yz, cfg["closing"]["open_gap_mm"])
     assert np.nanargmin(h[:25]) == 12 and h[12] == pytest.approx(cfg["closing"]["open_gap_mm"] / 2 - 15.0, abs=1e-6)
     np.testing.assert_allclose(h[:25], h[25:], atol=1e-6)

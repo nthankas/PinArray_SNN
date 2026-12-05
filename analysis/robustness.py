@@ -1,10 +1,10 @@
 """Test accuracy of the physics baseline, the LSTM and the SNN with more sensor noise and with dead pins.
 
 Only the test grasps change; what was fixed on clean data stays fixed (baseline thresholds and
-assumed noise, encoder threshold, LSTM input scaling). More noise: each test grasp's noise is drawn
-again with a larger sigma, as sigma times the same standard normals (no physics is rerun, so MuJoCo
-experiments work too). Dead pins: k pins,
-drawn per grasp, read offset + drift + noise but no force; those dead at k are dead at larger k too.
+assumed noise, encoder threshold, LSTM input scaling). More noise: a larger sigma times the same
+standard normals as each test grasp's own noise (no physics is rerun, so MuJoCo experiments work
+too). Dead pins: k pins per grasp read offset + drift + noise but no force; pins dead at k are
+dead at larger k too.
 """
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ class Evaluator:
     """Scores the three methods on altered test readings of the dataset both runs were trained on."""
 
     def __init__(self, snn_run: dict, lstm_run: dict, device: str, batch: int = 12):
-        # batch 12: at 48 the LSTM needed about 7.8 GB of GPU memory on the longest grasps (0.5 mm/s test sets)
+        # batch 12: at 48 the LSTM needs about 7.8 GB of GPU memory on the longest grasps
         cfg = self.cfg = snn_run["config"]
         self.device, self.batch = device, batch
         shared = lambda c: {k: v for k, v in c.items() if k not in ("models", "encoding")}   # the LSTM uses neither
@@ -143,7 +143,7 @@ def summarise(per_seed: list[dict], what: str) -> dict:
 
 
 def report(title: str, rows: dict, fractions, clean: str, xs, xlabel: str, name: str, experiments) -> None:
-    """Tables (value, ± sd over draws, change from the clean row in brackets) and a plot of the accuracy."""
+    """Tables (value, +- sd over draws, change from the clean row in brackets) and a plot of the accuracy."""
     for key, metric in METRICS:
         lines = [[method, cond] + [f"{100 * m:.1f}" + (f" ±{100 * s:.1f}" if s is not None else "") + (
             f" ({100 * (m - b):+.1f})" if cond != clean else "") for m, b, s in zip(

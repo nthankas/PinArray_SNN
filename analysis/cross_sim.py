@@ -1,9 +1,9 @@
-"""Score an experiment pair's saved models on other simulations of the same test grasps.
+"""Score an experiment pair's saved models on other simulations of the same test grasps; nothing is refitted.
 
-Nothing is refitted. Each test set (one file per seed, "{seed}" replaced) is another simulator,
-brake pressure or the deformable fruit, made by `scripts/simulate.py data --split test` with the
-training seed and number of grasps; labels, firmness and geometry of every test grasp must match.
-With several test sets, a figure shows the accuracy on each next to the training data's.
+Each test set (one file per seed, "{seed}" replaced) is another simulator, brake pressure or the
+deformable fruit, made by `scripts/simulate.py data --split test` with the training seed and
+number of grasps; labels, firmness and geometry of every test grasp must match. With several
+test sets, a figure shows the accuracy on each next to the training data's.
 """
 from __future__ import annotations
 

@@ -1,8 +1,8 @@
 """Training and evaluation shared by the LSTM and the SNN, and one seed of an experiment (scripts/train.py).
 
 The loss is taken at the cut index of every travel fraction at once (weighted by
-models.fraction_weights), so one model answers "how early can we tell?" the same way the
-physics baseline does. Model selection uses the validation split only.
+models.fraction_weights), so one model is read at every fraction, like the physics baseline.
+Model selection uses the validation split only.
 """
 from __future__ import annotations
 

@@ -106,7 +106,7 @@ def test_grasp_output(cfg):
 
 
 def test_firmer_fruit_gives_steeper_rise(cfg):
-    """Pins held by the brake: the centre pin sees the series stiffness of the analytic model, within 1 %."""
+    """Pins held by the brake: the center pin sees the series stiffness of the analytic model, within 1 %."""
     slopes = []
     for k in (0.075, 0.3, 1.5):
         res = run_grasp(cfg, ContactFruit(cfg, FRUIT, k))

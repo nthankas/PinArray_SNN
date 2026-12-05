@@ -1,7 +1,7 @@
-"""Inputs and targets for the learned models: LSTM input [N, T, 51] (readings zeroed on the start of
-the recording and scaled, travel since the start), SNN input [N, T, 102] (delta spikes), log
-firmness, and the cut index of each travel fraction. Both inputs are causal, so a model read out
-at a cut has seen exactly what the physics baseline sees at that travel fraction.
+"""Model inputs and targets: LSTM input [N, T, 51] (readings zeroed on the start of the recording
+and scaled, travel since the start), SNN input [N, T, 102] (delta spikes), log firmness, and the
+cut index of each travel fraction. Both inputs are causal: a model read at a cut has seen what
+the physics baseline sees at that travel fraction.
 """
 from __future__ import annotations
 
@@ -13,10 +13,9 @@ from encoding.delta import change_inputs, encode_grasps
 
 
 def detrended(X: np.ndarray, cfg: dict) -> np.ndarray:
-    """X with each pin's offset and linear drift removed, both fitted on the first models.detrend_samples
-    samples (before any pin touches: recordings start closing.pre_contact_s before the first contact), as the
-    physics baseline does. Unchanged when the setting is absent. Every cut is after contact, so the inputs a
-    model reads at a cut stay causal."""
+    """X with each pin's offset and linear drift removed, fitted on the first models.detrend_samples samples
+    (before contact: recordings start closing.pre_contact_s before the first touch), as in the physics
+    baseline. Unchanged when the setting is absent. Cuts come after contact, so the inputs stay causal."""
     n = cfg["models"].get("detrend_samples")
     if not n:
         return X
@@ -53,11 +52,10 @@ def snn_inputs(data: dict, cfg: dict) -> np.ndarray:
 
 
 def with_brake(x: np.ndarray, data: dict, cfg: dict) -> np.ndarray:
-    """x with more signals per pin, each a block of P + 1 channels like x's own (see pin_view).
-    models.grid_inputs: the mean of the pin's signal over its neighbours on the finger's grid, and the pin's
-    distance from the middle of the grid (0 to 1), so a model can tell the pins that meet the fruit head on
-    from those at its sides. models.brake_input_kPa: the grasp's brake pressure (data["brake_kPa"]) divided by
-    it, at every step. The gripper sets the pressure, so a model may be told it."""
+    """x with extra blocks of P + 1 channels like its own (see pin_view).
+    models.grid_inputs: each pin's signal averaged over its grid neighbors, and its distance from the middle
+    of the grid (0 to 1), so a model can tell head-on pins from side pins. models.brake_input_kPa: the grasp's
+    brake pressure (data["brake_kPa"]) divided by it, at every step; the gripper sets the pressure, so it is known."""
     m, blocks = cfg["models"], [x]
     n_all = data["X"].shape[2]
     if m.get("grid_inputs"):
@@ -87,9 +85,8 @@ def formula_estimates(data: dict, cfg: dict) -> np.ndarray:
 
 def with_formula(x: np.ndarray, data: dict, cfg: dict, cuts: np.ndarray) -> np.ndarray:
     """x with one more block when models.formula_input is set: the formula's latest estimate
-    (data["formula_logk"], see formula_estimates). The estimate of a travel fraction appears at its cut step
-    (cuts [N, F], in the steps of x) and stays until the next one; 0 before the first. Causal: the estimate at
-    a cut uses the samples up to that cut."""
+    (data["formula_logk"], see formula_estimates). Each estimate appears at its cut step (cuts [N, F], in
+    the steps of x) and holds until the next; 0 before the first. Causal: it uses the samples up to its cut."""
     if not cfg["models"].get("formula_input"):
         return x
     passed = (np.arange(x.shape[1])[None, :, None] >= cuts[:, None, :]).sum(axis=2)              # cuts reached [N, T]
@@ -99,10 +96,10 @@ def with_formula(x: np.ndarray, data: dict, cfg: dict, cuts: np.ndarray) -> np.n
 
 
 def travel_steps(X: np.ndarray, lengths: np.ndarray, cfg: dict) -> np.ndarray:
-    """With encoding.travel_step_mm the SNN takes one step per that much finger travel instead of one per sample,
-    so a grasp looks the same at any closing speed; with encoding.travel_step_max_samples also one step per that
-    many samples when the fingers move slower or stand still (without it, no steps while they stand still). Returns the last step finished by each sample [N, T], so a model
-    read at the step of a cut sample has seen nothing after the cut."""
+    """Last step finished by each sample [N, T] when the SNN steps once per encoding.travel_step_mm of finger
+    travel instead of once per sample, so a grasp looks the same at any closing speed. With
+    encoding.travel_step_max_samples a step also ends after that many samples (without it, no steps while the
+    fingers stand still). A model read at the step of a cut sample has seen nothing after the cut."""
     e = cfg["encoding"]
     d = np.maximum.accumulate(X[..., -1], axis=1)
     mm = np.floor((d - d[:, :1]) / e["travel_step_mm"] + 1e-4).astype(np.int64)

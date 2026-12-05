@@ -1,10 +1,9 @@
 """Decision latency: when the ripeness class of each method settles during the squeeze, and compute time per step.
 
-Stopping rule: from both-finger contact on, a method decides at the first step at which its class has been the
-same for K steps in a row; if that never happens before closing stops (hold start), it decides there. LSTM and
-SNN are read at every sensor step; the physics baseline is refitted on a grid of travel fractions (every 5%),
-so its K counts grid points and its times are only as fine as that grid. Compute times are wall-clock on this
-CPU/GPU, not neuromorphic hardware; for the SNN on event-driven hardware see the operation counts of `energy`.
+Stopping rule: from both-finger contact on, a method decides at the first step where its class has been the
+same for K steps in a row, else at the hold start. LSTM and SNN are read at every sensor step; the physics
+baseline is refitted on a 5% travel grid, so its K counts grid points and its times are only that fine.
+Compute times are wall-clock on this CPU/GPU, not neuromorphic hardware (see the operation counts of `energy`).
 """
 from __future__ import annotations
 
