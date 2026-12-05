@@ -1,6 +1,80 @@
 # Experiment log
 
-## Claims and evidence (updated 2026-12-01)
+## Summary (2026-12-04)
+
+Main protocol: caging grasps with the brake pressure drawn per grasp. Earlier protocol: short grasps (2 mm
+after contact, 43 kPa in training), which have more seeds and more test conditions. Mean +- standard deviation
+over seeds; differences are per seed, with the number of seeds on which the first method is ahead.
+
+| Finding | Evidence | Status |
+|---|---|---|
+| The SNN beats the usual LSTM when the brake pressure varies | Caging, 4 seeds: 11 to 32 points ahead from 12 kPa up, every seed. Short grasps tested at 14 to 20 kPa, 5 seeds: 6 to 18 ahead, every seed | Supported |
+| That gap is the input, not the spiking | An LSTM on the SNN's input (changes per travel step) is level with the SNN or ahead at every trained pressure (4 + 3 seeds caging, 5 seeds short) | Supported |
+| The formula matches the networks on clean data | Caging 14 to 24 kPa: formula 89 to 91, LSTM on changes 86 to 89, SNN 84 to 86; differences within the seed spread | Supported |
+| Below about 12 kPa nothing can be read | Every method at 33 to 53% at 10 kPa, 4 seeds. The pin slides at 0.11 N, the sensor noise | Observed; the cause is an argument |
+| More pressure adds force, not accuracy | 14 kPa 4.0 N, 17 kPa 5.8 N, 24 kPa 8.5 N, 43 kPa 13.6 N; accuracy flat from 14 kPa | Supported |
+| Outside the trained pressures the SNN holds up better than the LSTM on its input | Caging trained 10 to 24, tested 43 kPa: +10.3 +- 9.0 (4 of 4, paired t p about 0.1). Short grasps trained 43, tested 14 / 17 / 20 kPa: +5.2 (5 of 5), +7.8 (4 of 5), +1.6 (4 of 5) | Supported with moderate evidence; the cause is a hypothesis |
+| Telling the network the brake pressure helps | Validation loss 0.077 to 0.088 against 0.097 to 0.114, 3 seeds; 2 to 3 points at every read-out point | Supported |
+| The SNN copes with untrained closing speeds | 3 mm/s: SNN 44, LSTMs 68, formula 89 (short grasps, 5 seeds) | Not supported: the SNN is the worst |
+| The SNN uses less energy | Operation count, event-driven: 47 against 579 uJ per grasp for the LSTM on the same input (5 seeds). 8-bit weights keep its accuracy | Supported as an estimate |
+
+## Caging grasps, more seeds and a wider brake range (2026-12-02 to 12-04)
+
+Files: `configs/`, `outputs/caging/`, scripts in `scripts/caging/`. Networks as in the cage10 section below.
+
+**Trained on 10 to 24 kPa (cage10_*), 4 seeds, fixed brake pressures, nothing refitted.** Accuracy [%] when the
+fingers stop (`python -m scripts.caging.seed_spread`):
+
+| brake [kPa] | force [N] | formula | LSTM | LSTM on changes | SNN | SNN - LSTM on changes |
+|---|---|---|---|---|---|---|
+| 10 | 1.7 | 42.8 +- 2.1 | 33.1 +- 2.1 | 53.1 +- 3.1 | 39.1 +- 5.1 | -14.0 +- 2.9 (0 of 4) |
+| 12 | 2.7 | 69.2 +- 2.3 | 37.7 +- 4.1 | 78.3 +- 2.9 | 64.2 +- 14.0 | -14.1 +- 16.1 (1 of 4) |
+| 13 | 3.4 | 86.2 +- 1.3 | 45.6 +- 7.5 | 84.7 +- 2.3 | 77.7 +- 9.9 | -7.0 +- 11.5 (1 of 4) |
+| 14 | 4.0 | 89.6 +- 1.6 | 55.4 +- 5.7 | 86.3 +- 2.6 | 83.6 +- 5.2 | -2.7 +- 7.4 (2 of 4) |
+| 17 | 5.8 | 89.4 +- 1.2 | 72.1 +- 6.6 | 88.9 +- 2.9 | 86.1 +- 1.9 | -2.9 +- 3.6 (1 of 4) |
+| 24 | 8.5 | 91.3 +- 1.6 | 75.6 +- 3.1 | 88.7 +- 4.7 | 86.2 +- 1.5 | -2.5 +- 5.6 (1 of 4) |
+| 43 (not trained) | 13.6 | 90.1 +- 1.8 | 63.7 +- 7.9 | 74.0 +- 8.0 | 84.3 +- 2.4 | +10.3 +- 9.0 (4 of 4) |
+
+At 43 kPa per seed: SNN 86.4, 84.9, 80.9, 84.9; LSTM on changes 73.3, 81.3, 78.2, 63.1. Seed 4 of cage10_snn
+was stopped before it finished and is not used.
+
+Loss at the chosen epoch (train / validation, range over seeds): LSTM on changes 0.134 to 0.147 / 0.137 to
+0.162, SNN 0.163 to 0.193 / 0.166 to 0.187, LSTM 0.209 to 0.312 / 0.219 to 0.281. No validation curve turns
+upward.
+
+**Error by class at 43 kPa** (`scripts/caging/error_by_class.py`, seeds 0 and 3): mean signed error of log k
+for unripe fruit at 10 / 20 / 40 / 60% travel / fingers stop. LSTM on changes: -0.08, -0.17, -0.48, -0.62,
+-0.56 (seed 0) and -0.07, -0.13, -0.36, -0.42, -0.46 (seed 3). SNN: -0.15 to -0.19 throughout (seed 0); drifts
+to -0.31 at 60% and back to -0.09 (seed 3). The LSTM reads firm fruit as soft once the ramp outlasts the longest
+firm-fruit ramp of the trained pressures. Hypothesis, not tested: it uses ramp length as a cue.
+
+**Trained on 10 to 43 kPa (cage43_*), 3 seeds (SNN 1 seed), brake drawn per grasp.** Accuracy [%] at 5 / 10 /
+20 / 40 / 60 / 80% travel / end of the hold:
+
+| | 5 | 10 | 20 | 40 | 60 | 80 | end |
+|---|---|---|---|---|---|---|---|
+| formula | 74.6 | 81.6 | 86.1 | 89.3 | 89.5 | 89.0 | 80.8 |
+| LSTM | 73.7 | 77.6 | 78.7 | 78.7 | 78.1 | 78.6 | 81.0 |
+| LSTM on changes | 79.9 | 83.6 | 86.7 | 88.2 | 89.1 | 89.7 | 87.8 |
+| LSTM on changes, told the pressure (brake43_lstmchange) | 82.0 | 85.7 | 89.4 | 91.4 | 91.5 | 90.9 | 90.4 |
+| SNN, seed 0 | 67.6 | 77.3 | 83.6 | 88.4 | 89.6 | 91.1 | 87.3 |
+| SNN told the pressure, pin-grid input, learned thresholds (final_snn), 2 seeds | 76.4 | 83.6 | 85.6 | 88.2 | 87.2 | 85.3 | 83.2 |
+
+With the test pressure inside the trained range the SNN's lead over the LSTM on changes is gone (one SNN seed).
+The formula's estimate as an extra network input did not lower the validation loss (final_phys_lstmchange,
+under `earlier/`).
+
+**Stopping rule** (`scripts/caging/stop_margin.py`, cage10 networks, brake 10 to 24 kPa per grasp): stop at the
+first read-out point where log k is at least m from both class boundaries; m is the smallest margin whose
+validation accuracy is within 1 point of deciding when the fingers stop. Test accuracy [%] / mean peak force [N]
+with the rule, against deciding when the fingers stop (5.5 N). Seed 0: LSTM on changes 80.4 / 4.2 against 81.3,
+SNN 79.2 / 5.0 against 79.3. Seed 1: LSTM on changes 86.9 / 4.6 against 88.2, SNN 73.2 / 4.1 against 72.2.
+
+**Deformable fruit in caging grasps**: not done (46 CPU minutes per grasp; 4 grasps exist).
+
+## Claims and evidence on the short grasps (2026-12-01)
+
+Written before the caging grasps; the summary above supersedes it where they differ.
 
 Thesis: an SNN matches or beats an LSTM and a physics baseline at estimating fruit firmness
 from the pin forces, decides earlier, uses less energy and responds faster.
@@ -27,9 +101,12 @@ analytic simulator), the real sensor's calibration, rubber tip caps, a moving fr
 
 One entry per experiment: the current one first, then the earlier ones, oldest first. An experiment is one set of settings run over
 several seeds with `scripts/train.py --name <name>`. Its files are in
-`outputs/experiments/<name>/` (not in git; the numbers that matter are copied here).
-Experiments 01 to 06 (analytic simulator) are in `outputs/experiments/development/`; pass them to
-`scripts/evaluate.py` as `development/<name>`.
+`outputs/experiments/<name>/`.
+Experiments 01 to 06 (analytic simulator) are in `outputs/experiments/development/`, superseded MuJoCo
+experiments in `outputs/experiments/earlier/`; pass them to `scripts/evaluate.py` as `development/<name>`
+or `earlier/<name>`. Under `earlier/`: mujoco_rigid_43kpa, mujoco_rigid_43kpa_noiseaug, mujoco_robust,
+mujoco_robust_change, _clock, _direct, _directlr, _lstm48, _travel, cage_lstm, cage_lstmchange, cage_snn,
+final_phys_lstmchange.
 `python scripts/evaluate.py index` prints one line per result file and writes the
 same, with all settings and per-fraction results, to `outputs/report/index.csv`.
 
@@ -73,7 +150,7 @@ plain neurons with biases.
 All runs so far record commit 7e6568f with uncommitted changes; those changes were
 committed afterwards as 43ae493.
 
-## Caging grasps: cage_* and cage10_* (2026-12-01 to 12-02)
+## Caging grasps, first runs: cage_* and cage10_*, seed 0 (2026-12-01 to 12-02)
 
 Scope of everything below this section: the fingers stopped 2 mm after both touched the fruit
 (`closing.extra_travel_mm`), with about 4 pins per finger in contact and 0.8 N on the fruit. That is
@@ -81,8 +158,8 @@ the first part of a grasp, not the caging grasp of the paper. The runs in this s
 the fruit is caged: `closing.cage_gap_mm: 3.0`, the fingers stop when the pins that miss the fruit
 are 3 mm apart (about 14 mm past contact, about 19 pins per finger touching, median 744 samples).
 Otherwise the robust recipe (speeds 0.5 to 2 mm/s, noise and drift training, detrend 80 samples).
-The brake pressure is drawn per grasp (`mujoco.gripper.brake_pressure_range_kPa`). Seed 0 only so
-far, 450 test grasps; seeds 1 and 2 of cage10_* are running.
+The brake pressure is drawn per grasp (`mujoco.gripper.brake_pressure_range_kPa`). Seed 0,
+450 test grasps; the section above has 4 seeds. The cage_* runs are under `earlier/`.
 
 Baseline change (a053926): with `baseline.slip_widths` the ramp fit also tries ramps that go flat
 after some travel (the pin slides against the brake). Without it the baseline assumes the force

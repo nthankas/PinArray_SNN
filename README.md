@@ -1,20 +1,28 @@
-# PinArraySNN - fruit firmness from a pin-array gripper (simulation)
+# PinArray_SNN: fruit ripeness from a sensing pin-array gripper (simulation)
 
-Simulates a parallel gripper whose two fingers each carry a 5 x 5 array of spring-loaded pins
-closing on a strawberry, and compares three ways of estimating the fruit's firmness from the pin
-signals: a physics baseline (inverting the series-spring model per pin), an LSTM and a spiking
-network (SNN). Every method is scored at seven points of the squeeze (5 to 100% of the travel
-after both fingers touch): how early, and at how little force, can the firmness be told?
-Results are in [EXPERIMENTS.md](EXPERIMENTS.md); the model and its simplifications are described
-in the module docstrings of `sim/`, `baselines/`, `models/` and `mujoco_sim/`.
+A parallel gripper whose two fingers each carry a 5 x 5 array of sliding pins cages a fruit. The pins are held
+by a pneumatic brake, and each pin tip carries a small spring with a force sensor. This repo simulates that
+gripper and compares three ways of turning the 50 force signals of one grasp into the fruit's stiffness and a
+ripeness class (unripe, ripe, overripe): a physics formula (the series-spring model per pin, no training), an
+LSTM, and a spiking network (SNN) of the same size. Each method is scored at several points through the grasp
+and at several brake pressures, with the force on the fruit at each: how early, and with how little force, can
+the ripeness be read? Results are in [EXPERIMENTS.md](EXPERIMENTS.md).
 
-There are two simulators: `sim/`, an analytic one (rays from the pin centres, a spring per pin
-contact, 1 kHz physics sampled by a 40 Hz sensor with offset, drift and noise), and `mujoco_sim/`,
-MuJoCo with the CAD gripper, two-stage pins (tip spring, then the pin slides against a pneumatic
-brake) and a rigid soft-contact fruit or a deformable one. All parameters live in
-[config.yaml](config.yaml) and [mujoco_sim/config.yaml](mujoco_sim/config.yaml); values tagged
-PLACEHOLDER are guesses waiting for measurements. Everything is seeded: the same config gives
-bit-identical data.
+There are two simulators. `mujoco_sim/` is the one the results use: MuJoCo with the CAD gripper, two-stage
+pins (tip spring, then the pin slides against the brake) and a rigid fruit on a compliant contact or a
+deformable (finite-element) fruit. `sim/` is an earlier analytic model (a spring per pin contact) that also
+holds the shared sensor model and dataset format. Parameters are in [config.yaml](config.yaml) and
+[mujoco_sim/config.yaml](mujoco_sim/config.yaml); values tagged PLACEHOLDER are guesses waiting for
+measurements. Everything is seeded: the same config gives the same data.
+
+| Folder | Contents |
+|---|---|
+| `sim/`, `mujoco_sim/` | the two simulators |
+| `encoding/`, `models/` | the SNN's input code, the two networks, training |
+| `baselines/` | the physics formula |
+| `analysis/`, `scripts/` | evaluation code and the command-line entry points |
+| `configs/`, `outputs/` | the config and the results of each experiment |
+| `tests/` | unit tests |
 
 ## Setup
 
@@ -24,31 +32,30 @@ python3 -m venv .venv
 .venv/bin/python -m pytest -q
 ```
 
-If `torch.cuda.is_available()` is false on a machine with an NVIDIA GPU, install the torch build
-for the driver's CUDA version, e.g. `pip install torch --index-url https://download.pytorch.org/whl/cu129`.
+Training and scoring run on a GPU or on the CPU (`--device cpu`; an SNN seed is slow on the CPU). If
+`torch.cuda.is_available()` is false on a machine with an NVIDIA GPU, install the torch build for the driver's
+CUDA version, e.g. `pip install torch --index-url https://download.pytorch.org/whl/cu129`.
 
 ## Run
 
-Run from the project root. Each command has `--help`.
+Run from the repo root. Each command has `--help`.
 
 | Command | What it does |
 |---|---|
-| `python scripts/train.py --name 07_snn --model snn --seeds 0 1 2 [--sim mujoco]` | trains the baseline and a model (`lstm`, `snn`, `lstm_spikes`) per seed into `outputs/experiments/<name>/`; one folder takes one set of settings |
-| `python scripts/evaluate.py compare mujoco_robust_lstm/lstm mujoco_robust_change24/snn` | accuracy, firmness error and peak force per travel fraction, and the force each method needs for an accuracy |
-| `python scripts/evaluate.py energy development/03_matched_equal/lstm development/05c_snn_adlif_nobias/snn` | operations and energy per time step (dense and event-driven); SNNs with time-step spike input only |
+| `python scripts/train.py --sim mujoco --name cage10_snn --model snn --seeds 0 --config configs/cage10_snn_config.yaml` | trains the formula's thresholds and one network (`lstm`, `snn`, or `lstm_spikes` = the LSTM on the SNN's input) per seed into `outputs/experiments/<name>/`; seeds that already have a result file are skipped |
+| `python -m scripts.caging.score_pressures 0` | scores every method of a seed at fixed brake pressures (the other scripts in `scripts/caging/` and `scripts/short_grasps/` are run the same way; each header says what it reads and writes) |
+| `python scripts/evaluate.py compare mujoco_robust_lstm/lstm mujoco_robust_change24/snn` | accuracy, stiffness error and peak force per travel fraction |
 | `python scripts/evaluate.py robustness --lstm mujoco_robust_lstm --snn mujoco_robust_change24` | accuracy with more sensor noise and with dead pins, nothing refitted |
 | `python scripts/evaluate.py cross-sim --lstm <exp> --snn <exp> --data <files, {seed} allowed>` | saved models scored on other simulations of the same test grasps (other brake pressures, deformable fruit) |
-| `python scripts/evaluate.py latency --lstm <exp> --snn <exp>` | when each method's class settles after both fingers touch, and compute time per step |
+| `python scripts/evaluate.py energy <exp>/lstm <exp>/snn` | operations and energy per time step (dense and event-driven); SNNs with time-step spike input only |
+| `python scripts/evaluate.py latency --lstm <exp> --snn <exp>` | when each method's class settles after both fingers touch |
 | `python scripts/evaluate.py index` | one row per result file |
-| `python scripts/evaluate.py all --lstm <exp> --snn <exp>` | compare, energy, robustness and index |
-| `python scripts/simulate.py grasp [--fruit deformable] [--view] [--frames 3]` | one MuJoCo grasp: summary, force plot, viewer, frames |
+| `python scripts/simulate.py grasp [--config configs/cage10_lstm_config.yaml] [--view] [--fruit deformable]` | one MuJoCo grasp: summary, force plot, viewer |
 | `python scripts/simulate.py data --split test --seed 0 [--brake-pressure 31] [--fruit deformable] --out <file>` | a MuJoCo dataset; with `--split test` and a training run's seed, the same fruits as its test split |
-| `python scripts/simulate.py brake-test` | the brake test of the gripper paper (Fig. 6) in simulation |
+| `python scripts/simulate.py brake-test` | the brake test of the gripper paper in simulation |
 
-One analytic SNN seed takes about 2.5 hours on a laptop RTX 5050, one LSTM seed about 10
-minutes. `--sim mujoco` trains on the rigid MuJoCo fruit, generated with 8 processes and cached
-per seed and settings in `data/mujoco/`. `evaluate.py` reads another experiments folder with
-`--experiments`.
+On a laptop RTX 5050, one caging seed takes about 30 to 50 minutes for an LSTM and about 5.5 hours for the SNN.
+The grasps of a seed are simulated once (8 processes) and cached in `data/mujoco/`.
 
 ## Outputs
 
