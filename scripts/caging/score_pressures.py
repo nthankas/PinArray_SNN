@@ -24,7 +24,7 @@ for f in FR if tag == 'cage10' else []:
     thresholds.append(fit_thresholds(k[tr], y[tr], order))
     print('thresholds at %.3f fitted' % f, flush=True)
 split = {k: v for k, v in data.items() if k not in ('X', 'fruit_force', 'd_measured')}; del data
-NETS = [(f'{name}, trained {rng}', kind, exp + conf) for exp, rng in ((tag + '_', '10-24' if tag == 'cage10' else '10-43'),)
+NETS = [(f'{name}, trained {rng}', kind, exp + conf) for exp, rng in ((tag + '_', '10-24' if tag.startswith('cage10') else '10-43'),)
         for name, kind, conf in (('lstm', 'lstm', 'lstm'), ('lstm on changes', 'lstm_spikes', 'lstmchange'), ('snn', 'snn', 'snn'))]
 out = {'fractions': FR, 'pressures': PRESSURES, 'accuracy': {}, 'peak_force_N': []}
 for p in PRESSURES:

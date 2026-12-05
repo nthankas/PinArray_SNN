@@ -70,6 +70,24 @@ validation accuracy is within 1 point of deciding when the fingers stop. Test ac
 with the rule, against deciding when the fingers stop (5.5 N). Seed 0: LSTM on changes 80.4 / 4.2 against 81.3,
 SNN 79.2 / 5.0 against 79.3. Seed 1: LSTM on changes 86.9 / 4.6 against 88.2, SNN 73.2 / 4.1 against 72.2.
 
+**Regularized LSTM on changes (cage10reg_lstmchange, 2026-12-04).** Is the drop of the LSTM on changes at 43 kPa
+overfitting that regularization removes? `configs/cage10reg_lstmchange_config.yaml` is cage10_lstmchange with
+dropout 0.3 on the LSTM outputs and weight decay 1e-2 instead of 1e-4 (fixed in advance, not searched), seeds 0
+to 3, scored by `python -m scripts.caging.score_pressures <seed> cage10reg`. Test accuracy [%] when the fingers
+stop, per seed 0 / 1 / 2 / 3:
+
+| | best val. loss | 17 kPa | 24 kPa | 43 kPa | 43 kPa mean |
+|---|---|---|---|---|---|
+| LSTM on changes | 0.158 / 0.147 / 0.162 / 0.137 | 84.9 / 91.6 / 90.2 / 89.1 | 82.4 / 93.8 / 88.7 / 90.0 | 73.3 / 81.3 / 78.2 / 63.1 | 74.0 +- 8.0 |
+| regularized | 0.306 / 0.146 / 0.164 / 0.138 | 58.7 / 91.8 / 90.9 / 88.0 | 59.1 / 92.4 / 89.6 / 90.7 | 58.9 / 85.1 / 78.4 / 81.8 | 76.1 +- 11.8 |
+| SNN | | 86.2 / 84.7 / 88.7 / 84.7 | 86.4 / 84.7 / 88.2 / 85.6 | 86.4 / 84.9 / 80.9 / 84.9 | 84.3 +- 2.4 |
+
+Seed 0 of the regularized run did not converge (validation loss stalls at 0.306 from epoch 34; about 59 % at
+every pressure). On seeds 1 to 3 the validation loss is unchanged and 43 kPa is 81.8 +- 3.3 against 74.2
+unregularized and 83.6 +- 2.3 for the SNN: SNN minus regularized LSTM 1.8 +- 1.8 (2 of 3 seeds). Most of the gain
+is seed 3 (63.1 to 81.8). So regularization removes most of the SNN's lead outside the trained range when it
+trains; the SNN held its accuracy on 4 of 4 seeds without it.
+
 **Deformable fruit in caging grasps**: not done (46 CPU minutes per grasp; 4 grasps exist).
 
 ## Claims and evidence on the short grasps (2026-12-01)
