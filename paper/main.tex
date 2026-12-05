@@ -489,6 +489,14 @@ Table~\ref{tab:force} puts the result in terms of force. Reading early at a mode
 accuracy per newton: at 17\,kPa and 20\% of the travel the LSTM told the pressure is at 92\% with 2.4\,N on the
 fruit, where a full grasp at 43\,kPa applies 13.6\,N for no higher accuracy.
 
+\emph{Force for a given accuracy.} Table~\ref{tab:travel} gives the peak force each method needs to reach a
+given accuracy when the brake pressure varies. The first read-out point at 85\% or more is 10\% of the travel
+(1.8\,N) for the LSTM told the pressure, 20\% (3.1\,N) for the formula, the LSTM on the SNN's input and the
+extended SNN, and 40\% (5.6\,N) for the SNN (one seed); the LSTM on readings never reaches 85\%. Deciding earlier
+therefore does allow a gentler grasp, and the SNN needs about 2.5\,N more than the LSTM on the same input. On the
+short grasps, where the brake pressure is fixed, a stopping rule reaches 87\% at a mean peak force of 1.5\,N with
+the LSTM on readings and 2.1\,N with the SNN or the formula (5 seeds).
+
 \emph{A stopping rule.} Instead of reading at a fixed point, a rule can stop at the first read-out point where
 the estimate of $\log\kf$ is at least a margin $m$ from both class boundaries. The margin is the smallest one
 whose validation accuracy is within 1 point of deciding when the fingers stop. On caging grasps with the brake
