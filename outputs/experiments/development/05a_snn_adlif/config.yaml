@@ -1,0 +1,178 @@
+# =============================================================================
+# Pin-array gripper fruit-firmness simulation -- all parameters live here.
+#
+# Units: mm, N, s, N/mm unless stated otherwise.
+# Lines tagged PLACEHOLDER are guesses to be replaced with measured values.
+# Lines tagged SIM CHOICE are modelling/protocol choices, not measurements.
+# =============================================================================
+
+seed: 0
+
+# -----------------------------------------------------------------------------
+# Gripper hardware
+# -----------------------------------------------------------------------------
+gripper:
+  pins_per_side: 5            # 5 x 5 grid per finger, 2 fingers -> 50 pins
+  pitch_mm: 7.5               # CAD: pin centre-to-centre spacing
+  face_mm: 57.0               # CAD: short side of the 76 x 57 mm guide plate (grid is centred on it)
+  pin_diameter_mm: 4.0        # CAD: tip collar (the rod is 3 mm). Documented only: contact is ray-cast
+                              #   from the pin centre
+  k_s: 0.5                    # pin spring stiffness [N/mm] (= 500 N/m)
+  stroke_mm: 10.0             # PLACEHOLDER: max pin slide before it bottoms out and acts rigid
+
+# -----------------------------------------------------------------------------
+# Fruit (strawberry) model: tapered ellipsoid, fixed in space
+# -----------------------------------------------------------------------------
+fruit:
+  # Each range is a list of [lo, hi] bands; a band is picked with probability
+  # proportional to its width, then sampled uniformly. `train` is used for the
+  # train and val splits, `heldout` for the test split.
+  ranges:
+    train:
+      width_mm:    [[27.0, 38.0]]                  # PLACEHOLDER (max diameter)
+      length_mm:   [[32.0, 43.0]]                  # PLACEHOLDER (stem-to-tip)
+      offset_x_mm: [[-0.5, 0.5]]                   # PLACEHOLDER (along closing axis; see note below)
+      offset_y_mm: [[-2.0, 2.0]]                   # PLACEHOLDER
+      offset_z_mm: [[-2.0, 2.0]]                   # PLACEHOLDER
+    heldout:                                       # test split: sizes/positions never seen in training
+      width_mm:    [[25.0, 27.0], [38.0, 40.0]]    # PLACEHOLDER
+      length_mm:   [[30.0, 32.0], [43.0, 45.0]]    # PLACEHOLDER
+      offset_x_mm: [[-1.0, -0.5], [0.5, 1.0]]      # PLACEHOLDER
+      offset_y_mm: [[-3.0, -2.0], [2.0, 3.0]]      # PLACEHOLDER
+      offset_z_mm: [[-3.0, -2.0], [2.0, 3.0]]      # PLACEHOLDER
+  # NOTE on offset_x: the fruit is fixed in space (v1), so the finger that touches first
+  # travels 2 * |offset_x| further than the other one before closing stops. Large x
+  # offsets therefore push the first finger well past the bruise threshold.
+  taper: [0.15, 0.45]         # PLACEHOLDER: 0 = plain ellipsoid, larger = more conical (must be < 1)
+  tilt_deg: 8.0               # PLACEHOLDER: max |tilt| about the x and y axes (uniform)
+
+  # Flesh stiffness. Values are RELATIVE: k_f = value * k_f_reference.
+  # k_f_reference is an absolute anchor (equal to the nominal k_s) so that
+  # sweeping k_s in the force-budget script does not change the fruit.
+  # Each fruit draws one firmness, log-uniform over k_f_range_rel. The ripeness
+  # class is derived from it: the classes tile the range with no gap between
+  # them, so fruits near an edge are hard to classify.
+  k_f_reference: 0.5          # [N/mm]
+  k_f_range_rel: [0.15, 3.0]  # PLACEHOLDER: softest and stiffest fruit
+  class_names: [unripe, ripe, overripe]            # label ids 0, 1, 2; must be listed stiffest first
+  class_edges_rel: [0.41, 1.1]                     # PLACEHOLDER: overripe < 0.41 <= ripe < 1.1 <= unripe
+                                                   #   (chosen so the three classes are equally likely)
+  point_variation: 0.05       # PLACEHOLDER: per-contact-point multiplicative std (clipped at +-3 std)
+
+  soft_spots:
+    probability: 0.4          # PLACEHOLDER: chance that a fruit has any soft patch
+    count: [1, 2]             # patches per affected fruit (inclusive)
+    radius_mm: [4.0, 8.0]     # PLACEHOLDER
+    factor: [0.2, 0.5]        # PLACEHOLDER: k_f multiplier inside a patch
+    azimuth_halfwidth_deg: 60 # SIM CHOICE: patch centres lie within this angle of the gripping axis
+                              #   (180 = anywhere on the fruit; most patches would then never be touched)
+    axial_range: [-0.6, 0.6]  # SIM CHOICE: patch centre along the fruit axis, in units of half-length
+
+  viscoelastic:
+    enabled: true             # Kelvin-Voigt damper in parallel with each flesh spring
+    tau_s: 0.03               # PLACEHOLDER: c_i / k_f,i  [s]
+
+# -----------------------------------------------------------------------------
+# Closing profile (both fingers symmetric)
+# -----------------------------------------------------------------------------
+closing:
+  open_gap_mm: 56.0           # PLACEHOLDER: pin-tip-to-pin-tip distance at the start
+  slow_zone_gap_mm: 48.0      # PLACEHOLDER: below this gap the fingers move at slow speed
+  fast_speed_mm_s: 10.0       # PLACEHOLDER: per-finger speed during the approach
+  slow_speed_mm_s: 1.0        # PLACEHOLDER: per-finger speed in the slow zone (slow because the sensor is 40 Hz)
+  extra_travel_mm: 2.0        # PLACEHOLDER: per-finger travel after both-finger contact (see force budget)
+  hold_s: 1.0                 # PLACEHOLDER: hold duration after closing stops
+  sim_rate_hz: 1000.0         # SIM CHOICE: physics time step rate (the sensor then samples this)
+  pre_contact_s: 3.0          # SIM CHOICE: recording starts this long before the first pin contact
+                              #   (the untouched samples let each pin be zeroed and its drift measured)
+
+# -----------------------------------------------------------------------------
+# Sensor
+# -----------------------------------------------------------------------------
+# Values tagged MEASURED come from one single-pin CapSense log (2026-11-09, hand presses,
+# assumed to be full 10 mm strokes); see scripts/analyze_sensor_log.py. They are rough
+# and should be redone with a proper calibration run.
+sensor:
+  sample_rate_hz: 40.0        # MEASURED (~39 Hz, irregular in the log; modelled as regular)
+  noise_sigma_N: 0.11         # MEASURED: 44 counts / 400 counts per N, white
+  offset_sigma_N: 0.7         # MEASURED (rough): per-pin constant offset at the start of a grasp. The real
+                              #   signal did not return to rest after a release (std 0.66 N per release).
+  drift_sigma_N_per_s: 0.03   # PLACEHOLDER: per-pin linear drift during a grasp. The log drifted 0.16 N/s
+                              #   for its first 3 s and then stayed flat, so a small typical value is used.
+  save_counts: false          # also store a raw-counts copy of the data (doubles the file size)
+  counts:
+    gain_counts_per_N: 400.0  # MEASURED: median press 2000 counts / (k_s * stroke = 5 N)
+    offset_counts: 50670.0    # MEASURED: rest level
+    nonlinearity: linear      # "linear" or "inv_gap" (capacitance ~ 1/gap); unknown until calibrated
+    gap0_mm: 12.0             # PLACEHOLDER: electrode gap at zero pin displacement (only for inv_gap)
+
+# -----------------------------------------------------------------------------
+# Dataset
+# -----------------------------------------------------------------------------
+dataset:
+  n_grasps: 3000
+  split_fractions: [0.70, 0.15, 0.15]   # train, val, test
+  path: data/grasps.npz
+
+# -----------------------------------------------------------------------------
+# Force budget
+# -----------------------------------------------------------------------------
+force_budget:
+  bruise_threshold_N: 8.0     # strawberry bruise threshold (from the project brief)
+  widths_mm: [25.0, 32.5, 40.0]         # PLACEHOLDER: sizes to plot
+  length_to_width: 1.15       # PLACEHOLDER: fruit length = ratio * width for the budget fruit
+  taper: 0.3                  # PLACEHOLDER: nominal taper for the budget fruit
+  max_travel_mm: 10.0         # plotted/searched travel range after both-finger contact
+  k_s_sweep: [0.1, 1.0, 19]   # lo, hi, number of points [N/mm]
+
+# -----------------------------------------------------------------------------
+# Physics baseline
+# -----------------------------------------------------------------------------
+baseline:
+  n_candidates: 64            # contact-travel candidates tried per pin in the ramp fit
+  detect_sigma: 4.0           # a pin counts as "in contact" when its fitted ramp is this many noise sigmas strong
+  min_samples: 5              # minimum in-contact samples needed to estimate a pin
+  min_travel_mm: 0.3          # minimum estimated travel past contact needed to estimate a pin
+  k_f_cap_rel: 10.0           # estimates are capped at this multiple of k_s (series formula blows up at k_eff -> k_s)
+  fit_drift: true             # give each pin a straight-line drift term (needs pre_contact_s of a few seconds)
+  soft_z_grid: [2.0, 3.0, 4.0, 5.0, 6.0, 8.0]     # candidate "standard errors below the fruit", picked on train
+  soft_ratio_grid: [0.5, 0.6, 0.7, 0.8, 0.9]      # candidate "pin slope / fruit slope" limits, picked on train
+  travel_fractions: [0.05, 0.1, 0.2, 0.4, 0.6, 0.8, 1.0]
+
+# -----------------------------------------------------------------------------
+# Spike encoding
+# -----------------------------------------------------------------------------
+encoding:
+  smooth_samples: 16          # causal moving average applied to the force channels before encoding (1 = off)
+  force_threshold_sigma: 0.25 # force-channel delta threshold = this * noise_sigma_N (raw, unsmoothed sigma).
+                              #   0.25 is one sigma of the smoothed noise. At 1.0 the threshold was coarser than
+                              #   the noise and nearly all force spikes were noise spikes; the SNN learned nothing.
+  travel_threshold_mm: 0.05   # travel-channel delta threshold
+  path: data/spikes.npz
+
+# -----------------------------------------------------------------------------
+# Learned models (LSTM and SNN); see models/
+# -----------------------------------------------------------------------------
+models:
+  zero_samples: 40            # LSTM input: each pin is zeroed on the mean of its first samples (1 s)
+  force_scale_N: 0.5          # LSTM input: readings are divided by this
+  travel_scale_mm: 5.0        # LSTM input: travel since the start is divided by this
+  weight_decay: 0.0001
+  fraction_weights: [1, 1, 1, 1, 1, 1, 1]   # loss weight of each entry of baseline.travel_fractions. Doubling the
+                                            #   first three made the LSTM slightly worse at every cut (experiment 02).
+  log_every: 10               # print the losses every this many epochs
+  # pool: how the pins are combined, "attention" (weighted average, weights computed by the model) or "mean".
+  #   Up to experiment 03 the LSTM used attention and the SNN the mean.
+  #   With the mean the LSTM's training collapsed and the SNN was much worse (experiment 04).
+  lstm: {hidden: 64, epochs: 150, batch_size: 48, lr: 0.001, pool: attention}   # at lr 0.003 training collapsed to a
+                                                                               #   constant output
+  snn:
+    hidden: 83                # about as many parameters as the LSTM
+    epochs: 150
+    batch_size: 48
+    lr: 0.001                 # at 0.003 training was unstable (experiment 02)
+    pool: attention
+    neuron: adlif               # "lif", or "adlif" = with a slow adaptation variable (see models/nets.py)
+    bias: true                # false: no constant input to the spiking layers
+    init_rate: null           # with bias false: scale the starting weights until each layer fires about this
+                              #   many times per time step (e.g. 0.05). null = PyTorch's default starting weights

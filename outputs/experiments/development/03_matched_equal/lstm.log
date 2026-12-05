@@ -1,0 +1,42 @@
+
+=== 03_matched_equal: lstm seed 0 ===
+LSTM on cuda: 21698 parameters, 150 epochs, 2100 train grasps
+  epoch   1  train 0.4638  val 0.4454  (best 0.4454 at 1)
+  epoch  10  train 0.4213  val 0.3895  (best 0.3895 at 10)
+  epoch  20  train 0.2000  val 0.1926  (best 0.1926 at 20)
+  epoch  30  train 0.1662  val 0.1492  (best 0.1492 at 30)
+  epoch  40  train 0.1449  val 0.1282  (best 0.1282 at 40)
+  epoch  50  train 0.1188  val 0.1350  (best 0.1147 at 48)
+  epoch  60  train 0.1159  val 0.1150  (best 0.1091 at 52)
+  epoch  70  train 0.1112  val 0.1017  (best 0.1017 at 70)
+  epoch  80  train 0.1015  val 0.1114  (best 0.0980 at 79)
+  epoch  90  train 0.1013  val 0.1012  (best 0.0965 at 88)
+  epoch 100  train 0.0941  val 0.0950  (best 0.0950 at 100)
+  epoch 110  train 0.0936  val 0.1049  (best 0.0941 at 104)
+  epoch 120  train 0.0909  val 0.0962  (best 0.0925 at 114)
+  epoch 130  train 0.0893  val 0.0938  (best 0.0916 at 124)
+  epoch 140  train 0.0876  val 0.0911  (best 0.0910 at 137)
+  epoch 150  train 0.0872  val 0.0910  (best 0.0910 at 137)
+seed 0 done in 12.0 min
+
+Test split, 1 seeds (0): mean +- standard deviation
+
+ripeness accuracy [%]
+ travel |      baseline |          lstm |   lstm - baseline | seeds where lstm is better
+     5% |   77.6 +-  0.0 |   79.3 +-  0.0 |     +1.8 +-  0.0 | 1 of 1
+    10% |   76.0 +-  0.0 |   80.7 +-  0.0 |     +4.7 +-  0.0 | 1 of 1
+    20% |   84.0 +-  0.0 |   83.8 +-  0.0 |     -0.2 +-  0.0 | 0 of 1
+    40% |   84.4 +-  0.0 |   87.1 +-  0.0 |     +2.7 +-  0.0 | 1 of 1
+    60% |   85.8 +-  0.0 |   88.9 +-  0.0 |     +3.1 +-  0.0 | 1 of 1
+    80% |   89.1 +-  0.0 |   89.1 +-  0.0 |     +0.0 +-  0.0 | 0 of 1
+   100% |   93.1 +-  0.0 |   91.1 +-  0.0 |     -2.0 +-  0.0 | 0 of 1
+
+median firmness error [%]
+ travel |      baseline |          lstm |   lstm - baseline | seeds where lstm is better
+     5% |   17.0 +-  0.0 |   17.2 +-  0.0 |     +0.2 +-  0.0 | 0 of 1
+    10% |   17.8 +-  0.0 |   16.7 +-  0.0 |     -1.0 +-  0.0 | 1 of 1
+    20% |   15.2 +-  0.0 |   15.9 +-  0.0 |     +0.6 +-  0.0 | 0 of 1
+    40% |   14.1 +-  0.0 |   14.7 +-  0.0 |     +0.7 +-  0.0 | 0 of 1
+    60% |   12.8 +-  0.0 |   13.1 +-  0.0 |     +0.3 +-  0.0 | 0 of 1
+    80% |   10.7 +-  0.0 |   12.1 +-  0.0 |     +1.5 +-  0.0 | 0 of 1
+   100% |    7.0 +-  0.0 |    8.7 +-  0.0 |     +1.7 +-  0.0 | 0 of 1

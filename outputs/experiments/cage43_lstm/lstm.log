@@ -1,0 +1,132 @@
+
+=== cage43_lstm: lstm seed 0 ===
+MuJoCo dataset: data/mujoco/grasps_seed0_9367f4f842.npz (cached)
+train and val grasps: noise x U[1.0, 2.5], drift x U[0.0, 6.0]; test grasps unchanged
+LSTM on cuda: 21698 parameters, 150 epochs, 2100 train grasps
+  epoch   1  train 0.4626  val 0.4435  (best 0.4435 at 1)
+  epoch  10  train 0.3864  val 0.3769  (best 0.3767 at 8)
+  epoch  20  train 0.3859  val 0.3718  (best 0.3524 at 15)
+  epoch  30  train 0.3564  val 0.3374  (best 0.3374 at 30)
+  epoch  40  train 0.3193  val 0.3070  (best 0.3070 at 40)
+  epoch  50  train 0.2699  val 0.2849  (best 0.2300 at 46)
+  epoch  60  train 0.2130  val 0.2242  (best 0.2072 at 58)
+  epoch  70  train 0.2065  val 0.2133  (best 0.2072 at 58)
+  epoch  80  train 0.1931  val 0.2237  (best 0.2004 at 76)
+  epoch  90  train 0.2065  val 0.2623  (best 0.1900 at 84)
+  epoch 100  train 0.1660  val 0.1611  (best 0.1611 at 100)
+  epoch 110  train 0.1526  val 0.1756  (best 0.1611 at 100)
+  epoch 120  train 0.1406  val 0.1566  (best 0.1523 at 119)
+  epoch 130  train 0.1287  val 0.1463  (best 0.1435 at 127)
+  epoch 140  train 0.1227  val 0.1444  (best 0.1435 at 127)
+  epoch 150  train 0.1214  val 0.1423  (best 0.1423 at 149)
+seed 0 done in 63.4 min
+
+Test split, 1 seeds (0): mean +- standard deviation
+
+ripeness accuracy [%]
+travel     baseline         lstm  lstm - baseline  seeds where lstm is better
+5%      73.1 +- 0.0  69.6 +- 0.0      -3.6 +- 0.0                      0 of 1
+10%     81.6 +- 0.0  72.4 +- 0.0      -9.1 +- 0.0                      0 of 1
+20%     84.9 +- 0.0  76.7 +- 0.0      -8.2 +- 0.0                      0 of 1
+40%     87.3 +- 0.0  76.0 +- 0.0     -11.3 +- 0.0                      0 of 1
+60%     88.4 +- 0.0  74.2 +- 0.0     -14.2 +- 0.0                      0 of 1
+80%     87.8 +- 0.0  73.6 +- 0.0     -14.2 +- 0.0                      0 of 1
+100%    78.7 +- 0.0  75.8 +- 0.0      -2.9 +- 0.0                      0 of 1
+
+median firmness error [%]
+travel     baseline         lstm  lstm - baseline  seeds where lstm is better
+5%      22.2 +- 0.0  29.2 +- 0.0      +7.0 +- 0.0                      0 of 1
+10%     17.3 +- 0.0  24.5 +- 0.0      +7.2 +- 0.0                      0 of 1
+20%     14.3 +- 0.0  23.4 +- 0.0      +9.2 +- 0.0                      0 of 1
+40%     22.5 +- 0.0  23.6 +- 0.0      +1.0 +- 0.0                      0 of 1
+60%     34.2 +- 0.0  24.0 +- 0.0     -10.2 +- 0.0                      1 of 1
+80%     42.2 +- 0.0  25.3 +- 0.0     -16.9 +- 0.0                      1 of 1
+100%    42.4 +- 0.0  23.0 +- 0.0     -19.4 +- 0.0                      1 of 1
+
+=== cage43_lstm: lstm seed 1 ===
+MuJoCo dataset: data/mujoco/grasps_seed1_9ad87410df.npz (cached)
+train and val grasps: noise x U[1.0, 2.5], drift x U[0.0, 6.0]; test grasps unchanged
+LSTM on cuda: 21698 parameters, 150 epochs, 2100 train grasps
+  epoch   1  train 0.4635  val 0.4624  (best 0.4624 at 1)
+  epoch  10  train 0.3766  val 0.3931  (best 0.3931 at 10)
+  epoch  20  train 0.3657  val 0.3611  (best 0.3513 at 17)
+  epoch  30  train 0.3801  val 0.3791  (best 0.3429 at 29)
+  epoch  40  train 0.2782  val 0.3104  (best 0.2919 at 38)
+  epoch  50  train 0.2965  val 0.2986  (best 0.2515 at 47)
+  epoch  60  train 0.2371  val 0.2611  (best 0.2327 at 59)
+  epoch  70  train 0.2026  val 0.2109  (best 0.1996 at 69)
+  epoch  80  train 0.2243  val 0.2256  (best 0.1860 at 72)
+  epoch  90  train 0.1909  val 0.1892  (best 0.1860 at 72)
+  epoch 100  train 0.1800  val 0.1756  (best 0.1662 at 99)
+  epoch 110  train 0.1582  val 0.1519  (best 0.1519 at 110)
+  epoch 120  train 0.1515  val 0.1545  (best 0.1449 at 117)
+  epoch 130  train 0.1408  val 0.1494  (best 0.1448 at 129)
+  epoch 140  train 0.1373  val 0.1440  (best 0.1404 at 136)
+  epoch 150  train 0.1350  val 0.1430  (best 0.1404 at 136)
+seed 1 done in 50.4 min
+
+Test split, 1 seeds (1): mean +- standard deviation
+
+ripeness accuracy [%]
+travel     baseline         lstm  lstm - baseline  seeds where lstm is better
+5%      79.6 +- 0.0  75.6 +- 0.0      -4.0 +- 0.0                      0 of 1
+10%     83.3 +- 0.0  80.0 +- 0.0      -3.3 +- 0.0                      0 of 1
+20%     87.8 +- 0.0  77.8 +- 0.0     -10.0 +- 0.0                      0 of 1
+40%     90.9 +- 0.0  78.7 +- 0.0     -12.2 +- 0.0                      0 of 1
+60%     90.7 +- 0.0  78.7 +- 0.0     -12.0 +- 0.0                      0 of 1
+80%     89.8 +- 0.0  79.8 +- 0.0     -10.0 +- 0.0                      0 of 1
+100%    82.0 +- 0.0  83.1 +- 0.0      +1.1 +- 0.0                      1 of 1
+
+median firmness error [%]
+travel     baseline         lstm  lstm - baseline  seeds where lstm is better
+5%      23.6 +- 0.0  26.2 +- 0.0      +2.6 +- 0.0                      0 of 1
+10%     18.1 +- 0.0  23.4 +- 0.0      +5.4 +- 0.0                      0 of 1
+20%     13.8 +- 0.0  21.3 +- 0.0      +7.6 +- 0.0                      0 of 1
+40%     23.9 +- 0.0  21.7 +- 0.0      -2.3 +- 0.0                      1 of 1
+60%     33.8 +- 0.0  21.2 +- 0.0     -12.6 +- 0.0                      1 of 1
+80%     42.4 +- 0.0  20.8 +- 0.0     -21.5 +- 0.0                      1 of 1
+100%    42.4 +- 0.0  19.5 +- 0.0     -23.0 +- 0.0                      1 of 1
+
+=== cage43_lstm: lstm seed 2 ===
+MuJoCo dataset: data/mujoco/grasps_seed2_1ccd5bc977.npz (cached)
+train and val grasps: noise x U[1.0, 2.5], drift x U[0.0, 6.0]; test grasps unchanged
+LSTM on cuda: 21698 parameters, 150 epochs, 2100 train grasps
+  epoch   1  train 0.4678  val 0.4544  (best 0.4544 at 1)
+  epoch  10  train 0.3804  val 0.3777  (best 0.3772 at 9)
+  epoch  20  train 0.3453  val 0.3315  (best 0.3315 at 20)
+  epoch  30  train 0.3501  val 0.3288  (best 0.3188 at 26)
+  epoch  40  train 0.3255  val 0.3441  (best 0.2938 at 31)
+  epoch  50  train 0.2475  val 0.2488  (best 0.2333 at 49)
+  epoch  60  train 0.2121  val 0.2050  (best 0.2050 at 60)
+  epoch  70  train 0.2106  val 0.1925  (best 0.1885 at 67)
+  epoch  80  train 0.1661  val 0.1863  (best 0.1606 at 77)
+  epoch  90  train 0.1551  val 0.1527  (best 0.1527 at 90)
+  epoch 100  train 0.1469  val 0.1845  (best 0.1416 at 98)
+  epoch 110  train 0.1344  val 0.1451  (best 0.1371 at 106)
+  epoch 120  train 0.1268  val 0.1344  (best 0.1344 at 120)
+  epoch 130  train 0.1241  val 0.1355  (best 0.1332 at 123)
+  epoch 140  train 0.1184  val 0.1337  (best 0.1300 at 138)
+  epoch 150  train 0.1172  val 0.1320  (best 0.1300 at 138)
+seed 2 done in 51.0 min
+
+Test split, 1 seeds (2): mean +- standard deviation
+
+ripeness accuracy [%]
+travel     baseline         lstm  lstm - baseline  seeds where lstm is better
+5%      71.1 +- 0.0  76.0 +- 0.0      +4.9 +- 0.0                      1 of 1
+10%     79.8 +- 0.0  80.4 +- 0.0      +0.7 +- 0.0                      1 of 1
+20%     85.8 +- 0.0  81.6 +- 0.0      -4.2 +- 0.0                      0 of 1
+40%     89.6 +- 0.0  81.3 +- 0.0      -8.2 +- 0.0                      0 of 1
+60%     89.3 +- 0.0  81.3 +- 0.0      -8.0 +- 0.0                      0 of 1
+80%     89.3 +- 0.0  82.4 +- 0.0      -6.9 +- 0.0                      0 of 1
+100%    81.8 +- 0.0  84.2 +- 0.0      +2.4 +- 0.0                      1 of 1
+
+median firmness error [%]
+travel     baseline         lstm  lstm - baseline  seeds where lstm is better
+5%      23.9 +- 0.0  22.9 +- 0.0      -1.0 +- 0.0                      1 of 1
+10%     17.3 +- 0.0  20.9 +- 0.0      +3.6 +- 0.0                      0 of 1
+20%     14.5 +- 0.0  18.5 +- 0.0      +4.0 +- 0.0                      0 of 1
+40%     22.1 +- 0.0  17.3 +- 0.0      -4.8 +- 0.0                      1 of 1
+60%     33.4 +- 0.0  18.9 +- 0.0     -14.5 +- 0.0                      1 of 1
+80%     41.9 +- 0.0  19.1 +- 0.0     -22.8 +- 0.0                      1 of 1
+100%    41.9 +- 0.0  18.3 +- 0.0     -23.6 +- 0.0                      1 of 1

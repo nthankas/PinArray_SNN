@@ -1,0 +1,42 @@
+
+=== 03_matched_equal: snn seed 0 ===
+SNN on cuda: 21582 parameters, 150 epochs, 2100 train grasps
+  epoch   1  train 1.6184  val 1.1930  (best 1.1930 at 1)
+  epoch  10  train 0.4647  val 0.4478  (best 0.4378 at 8)
+  epoch  20  train 0.4821  val 0.4404  (best 0.4365 at 19)
+  epoch  30  train 0.3135  val 0.4156  (best 0.2977 at 29)
+  epoch  40  train 0.3068  val 0.3518  (best 0.2663 at 36)
+  epoch  50  train 0.2762  val 0.2687  (best 0.2585 at 42)
+  epoch  60  train 0.2666  val 0.2634  (best 0.2524 at 52)
+  epoch  70  train 0.2741  val 0.2471  (best 0.2426 at 68)
+  epoch  80  train 0.2531  val 0.2351  (best 0.2351 at 80)
+  epoch  90  train 0.2405  val 0.2617  (best 0.2311 at 82)
+  epoch 100  train 0.2243  val 0.2276  (best 0.2239 at 99)
+  epoch 110  train 0.2245  val 0.2308  (best 0.2196 at 102)
+  epoch 120  train 0.2201  val 0.2152  (best 0.2152 at 120)
+  epoch 130  train 0.2154  val 0.2201  (best 0.2152 at 120)
+  epoch 140  train 0.2133  val 0.2151  (best 0.2127 at 136)
+  epoch 150  train 0.2111  val 0.2168  (best 0.2127 at 136)
+seed 0 done in 75.4 min
+
+Test split, 1 seeds (0): mean +- standard deviation
+
+ripeness accuracy [%]
+ travel |      baseline |           snn |    snn - baseline | seeds where snn is better
+     5% |   77.6 +-  0.0 |   63.6 +-  0.0 |    -14.0 +-  0.0 | 0 of 1
+    10% |   76.0 +-  0.0 |   64.7 +-  0.0 |    -11.3 +-  0.0 | 0 of 1
+    20% |   84.0 +-  0.0 |   63.6 +-  0.0 |    -20.4 +-  0.0 | 0 of 1
+    40% |   84.4 +-  0.0 |   70.4 +-  0.0 |    -14.0 +-  0.0 | 0 of 1
+    60% |   85.8 +-  0.0 |   73.1 +-  0.0 |    -12.7 +-  0.0 | 0 of 1
+    80% |   89.1 +-  0.0 |   72.2 +-  0.0 |    -16.9 +-  0.0 | 0 of 1
+   100% |   93.1 +-  0.0 |   87.6 +-  0.0 |     -5.6 +-  0.0 | 0 of 1
+
+median firmness error [%]
+ travel |      baseline |           snn |    snn - baseline | seeds where snn is better
+     5% |   17.0 +-  0.0 |   35.7 +-  0.0 |    +18.8 +-  0.0 | 0 of 1
+    10% |   17.8 +-  0.0 |   33.5 +-  0.0 |    +15.7 +-  0.0 | 0 of 1
+    20% |   15.2 +-  0.0 |   32.2 +-  0.0 |    +17.0 +-  0.0 | 0 of 1
+    40% |   14.1 +-  0.0 |   27.4 +-  0.0 |    +13.3 +-  0.0 | 0 of 1
+    60% |   12.8 +-  0.0 |   24.7 +-  0.0 |    +11.9 +-  0.0 | 0 of 1
+    80% |   10.7 +-  0.0 |   20.9 +-  0.0 |    +10.2 +-  0.0 | 0 of 1
+   100% |    7.0 +-  0.0 |   17.5 +-  0.0 |    +10.5 +-  0.0 | 0 of 1

@@ -1,0 +1,125 @@
+{
+  "source_experiments": "mujoco_rigid_43kpa/lstm",
+  "source_commit": "df7e0f5+",
+  "experiment": "mujoco_rigid_43kpa",
+  "model": "lstm",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "note": "mean over seeds",
+  "energy_pJ_per_operation": {
+    "mac": 4.6,
+    "mul": 3.7,
+    "add": 0.9,
+    "cmp": 0.9,
+    "other": 0.0
+  },
+  "energy_note": "Horowitz 2014, 45 nm, 32-bit float: 3.7 pJ per multiplication, 0.9 pJ per addition. Comparisons charged as additions; exp, division, sigmoid and tanh not charged. A convention, not a measurement: memory access, event addressing and static power are left out.",
+  "dense": {
+    "parts": {
+      "gates, input weights": {
+        "mac": 25600.0,
+        "mul": 0.0,
+        "add": 0.0,
+        "cmp": 0.0,
+        "other": 0.0,
+        "operations": 25600.0,
+        "energy_nJ": 117.75999999999999
+      },
+      "gates, recurrent weights": {
+        "mac": 819200.0,
+        "mul": 0.0,
+        "add": 0.0,
+        "cmp": 0.0,
+        "other": 0.0,
+        "operations": 819200.0,
+        "energy_nJ": 3768.3199999999997
+      },
+      "gate biases": {
+        "mac": 0.0,
+        "mul": 0.0,
+        "add": 12800.0,
+        "cmp": 0.0,
+        "other": 0.0,
+        "operations": 12800.0,
+        "energy_nJ": 11.520000000000001
+      },
+      "gate sigmoid and tanh": {
+        "mac": 0.0,
+        "mul": 0.0,
+        "add": 0.0,
+        "cmp": 0.0,
+        "other": 16000.0,
+        "operations": 16000.0,
+        "energy_nJ": 0.0
+      },
+      "cell and hidden state update": {
+        "mac": 3200.0,
+        "mul": 6400.0,
+        "add": 0.0,
+        "cmp": 0.0,
+        "other": 0.0,
+        "operations": 9600.0,
+        "energy_nJ": 38.4
+      },
+      "attention score": {
+        "mac": 3200.0,
+        "mul": 0.0,
+        "add": 50.0,
+        "cmp": 0.0,
+        "other": 0.0,
+        "operations": 3250.0,
+        "energy_nJ": 14.764999999999999
+      },
+      "attention softmax over pins": {
+        "mac": 0.0,
+        "mul": 0.0,
+        "add": 49.0,
+        "cmp": 0.0,
+        "other": 100.0,
+        "operations": 149.0,
+        "energy_nJ": 0.0441
+      },
+      "attention weighted sum of pin states": {
+        "mac": 3200.0,
+        "mul": 0.0,
+        "add": 0.0,
+        "cmp": 0.0,
+        "other": 0.0,
+        "operations": 3200.0,
+        "energy_nJ": 14.719999999999999
+      },
+      "readout head": {
+        "mac": 4160.0,
+        "mul": 0.0,
+        "add": 65.0,
+        "cmp": 0.0,
+        "other": 64.0,
+        "operations": 4289.0,
+        "energy_nJ": 19.1945
+      }
+    },
+    "total": {
+      "mac": 858560.0,
+      "mul": 6400.0,
+      "add": 12964.0,
+      "cmp": 0.0,
+      "other": 16164.0,
+      "operations": 894088.0,
+      "energy_nJ": 3984.7236
+    }
+  },
+  "architecture": {
+    "pins": 50,
+    "hidden": 64,
+    "inputs_per_pin": 2,
+    "pool": "attention",
+    "parameters": 21698
+  },
+  "std_over_seeds": {
+    "operations": 0.0,
+    "energy_nJ": 0.0
+  }
+}

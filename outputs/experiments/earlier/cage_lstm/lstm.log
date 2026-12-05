@@ -1,0 +1,44 @@
+
+=== cage_lstm: lstm seed 0 ===
+MuJoCo dataset: data/mujoco/grasps_seed0_7cf86a2217.npz (cached)
+train and val grasps: noise x U[1.0, 2.5], drift x U[0.0, 6.0]; test grasps unchanged
+LSTM on cuda: 21698 parameters, 150 epochs, 2100 train grasps
+  epoch   1  train 0.4633  val 0.4449  (best 0.4449 at 1)
+  epoch  10  train 0.4580  val 0.4396  (best 0.4396 at 10)
+  epoch  20  train 0.4543  val 0.4356  (best 0.4350 at 18)
+  epoch  30  train 0.4535  val 0.4348  (best 0.4342 at 28)
+  epoch  40  train 0.4543  val 0.4344  (best 0.4340 at 39)
+  epoch  50  train 0.4527  val 0.4319  (best 0.4319 at 50)
+  epoch  60  train 0.4516  val 0.4311  (best 0.4308 at 59)
+  epoch  70  train 0.4485  val 0.4331  (best 0.4264 at 69)
+  epoch  80  train 0.4471  val 0.4253  (best 0.4251 at 78)
+  epoch  90  train 0.4427  val 0.4226  (best 0.4214 at 89)
+  epoch 100  train 0.4384  val 0.4164  (best 0.4164 at 100)
+  epoch 110  train 0.4314  val 0.4027  (best 0.4027 at 110)
+  epoch 120  train 0.4076  val 0.3741  (best 0.3741 at 120)
+  epoch 130  train 0.3913  val 0.3721  (best 0.3586 at 128)
+  epoch 140  train 0.3811  val 0.3521  (best 0.3508 at 135)
+  epoch 150  train 0.3797  val 0.3518  (best 0.3508 at 135)
+seed 0 done in 46.0 min
+
+Test split, 1 seeds (0): mean +- standard deviation
+
+ripeness accuracy [%]
+travel     baseline         lstm  lstm - baseline  seeds where lstm is better
+5%      56.0 +- 0.0  39.3 +- 0.0     -16.7 +- 0.0                      0 of 1
+10%     61.1 +- 0.0  38.4 +- 0.0     -22.7 +- 0.0                      0 of 1
+20%     55.8 +- 0.0  37.3 +- 0.0     -18.4 +- 0.0                      0 of 1
+40%     49.1 +- 0.0  38.4 +- 0.0     -10.7 +- 0.0                      0 of 1
+60%     46.9 +- 0.0  38.0 +- 0.0      -8.9 +- 0.0                      0 of 1
+80%     44.9 +- 0.0  38.2 +- 0.0      -6.7 +- 0.0                      0 of 1
+100%    38.4 +- 0.0  38.0 +- 0.0      -0.4 +- 0.0                      0 of 1
+
+median firmness error [%]
+travel     baseline         lstm  lstm - baseline  seeds where lstm is better
+5%      37.4 +- 0.0  54.1 +- 0.0     +16.7 +- 0.0                      0 of 1
+10%     28.6 +- 0.0  56.7 +- 0.0     +28.0 +- 0.0                      0 of 1
+20%     41.1 +- 0.0  55.2 +- 0.0     +14.1 +- 0.0                      0 of 1
+40%     64.0 +- 0.0  54.1 +- 0.0      -9.9 +- 0.0                      1 of 1
+60%     76.2 +- 0.0  54.0 +- 0.0     -22.2 +- 0.0                      1 of 1
+80%     82.0 +- 0.0  55.4 +- 0.0     -26.6 +- 0.0                      1 of 1
+100%    83.7 +- 0.0  55.8 +- 0.0     -27.9 +- 0.0                      1 of 1

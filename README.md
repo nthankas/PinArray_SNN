@@ -52,24 +52,27 @@ per seed and settings in `data/mujoco/`. `evaluate.py` reads another experiments
 
 ## Outputs
 
-`data/` and `outputs/` are generated and not committed.
+`outputs/` holds the results and is committed; `data/` (simulated grasps, 35 GB) is generated and is not.
 
 ```
 outputs/experiments/<name>/   one folder per experiment: <model>_seed<k>.json (results, config, code
                               version, loss history), <model>_seed<k>.pt (weights), <model>.log
-outputs/report/               figures and tables of evaluate.py, e.g. accuracy_vs_travel.png,
-                              force_vs_accuracy.csv, energy_per_step.png, robustness_noise.png,
-                              cross_simulator_<test set>.csv, index.csv; each names its experiments and commit
-outputs/report_change24/      evaluate.py output for the reported pair (mujoco_robust_change24, mujoco_robust_lstm), per seed
-outputs/old/                  evaluate.py output for superseded experiments
+outputs/experiments/earlier/  superseded experiments, same layout; passed as earlier/<name>
+outputs/experiments/development/   experiments 01 to 06 on the analytic simulator; passed as development/<name>
+outputs/caging/               caging grasps: scores at fixed brake pressures, stopping rule (scripts/caging/)
+outputs/short_grasps/         2 mm grasps: test-condition sweeps, energy, stopping (scripts/short_grasps/)
+outputs/figures/              figures of both
+outputs/report/, report_change24/, old/   figures and tables of scripts/evaluate.py (old/: superseded)
 outputs/demo/                 plots and frames of scripts/simulate.py
-data/mujoco/                  cached MuJoCo training data
+configs/                      the config of each caging experiment, <experiment>_config.yaml
+data/mujoco/                  cached MuJoCo grasps
 ```
 
-Experiments 01 to 06 (analytic simulator, e.g. `05c_snn_adlif_nobias`; a letter marks variants run together)
-are in `outputs/experiments/development/` and are passed as `development/<name>`. The MuJoCo experiments are
-named `mujoco_<setting>`; the reported ones are `mujoco_robust_change24` (SNN), `mujoco_robust_lstm` (LSTM) and
-`mujoco_robust_lstmchange` (LSTM on the SNN's input). Result files are not deleted.
+Current experiments, caging grasps (brake pressure drawn per grasp): `cage10_*` (10 to 24 kPa), `cage43_*`
+(10 to 43 kPa), `brake43_lstmchange` (told the pressure), `final_*`, `cage10reg_lstmchange` (dropout). Short
+grasps (2 mm, 43 kPa): `mujoco_robust_change24` (SNN), `mujoco_robust_lstm` (LSTM), `mujoco_robust_lstmchange`
+(LSTM on the SNN's input). The scripts in `scripts/caging/` and `scripts/short_grasps/` are run from the repo
+root, e.g. `python -m scripts.caging.score_pressures 0`.
 
 ## Dataset format
 

@@ -1,0 +1,44 @@
+
+=== 05b_snn_nobias: snn seed 0 ===
+  starting spike rates per layer: 0.045, 0.047, 0.046
+SNN on cuda: 21417 parameters, 150 epochs, 2100 train grasps
+  epoch   1  train 3.5441  val 1.7686  (best 1.7686 at 1)
+  epoch  10  train 0.6158  val 0.5104  (best 0.5104 at 10)
+  epoch  20  train 0.4750  val 0.3274  (best 0.3274 at 20)
+  epoch  30  train 0.3060  val 0.4683  (best 0.2292 at 27)
+  epoch  40  train 0.2469  val 0.2275  (best 0.1984 at 36)
+  epoch  50  train 0.2080  val 0.2194  (best 0.1896 at 49)
+  epoch  60  train 0.2062  val 0.2016  (best 0.1829 at 52)
+  epoch  70  train 0.2206  val 0.1817  (best 0.1806 at 61)
+  epoch  80  train 0.1875  val 0.1801  (best 0.1745 at 75)
+  epoch  90  train 0.1751  val 0.1905  (best 0.1648 at 89)
+  epoch 100  train 0.1671  val 0.1554  (best 0.1526 at 96)
+  epoch 110  train 0.1646  val 0.1646  (best 0.1498 at 104)
+  epoch 120  train 0.1444  val 0.1484  (best 0.1427 at 119)
+  epoch 130  train 0.1431  val 0.1522  (best 0.1427 at 119)
+  epoch 140  train 0.1410  val 0.1406  (best 0.1406 at 140)
+  epoch 150  train 0.1404  val 0.1429  (best 0.1405 at 146)
+  spikes per neuron per time step on the test split: input 0.035, layer1 0.065 (31% of neurons never fire), layer2 0.253 (13% of neurons never fire), layer3 0.210 (25% of neurons never fire)
+seed 0 done in 114.2 min
+
+Test split, 1 seeds (0): mean +- standard deviation
+
+ripeness accuracy [%]
+ travel |      baseline |           snn |    snn - baseline | seeds where snn is better
+     5% |   77.6 +-  0.0 |   72.2 +-  0.0 |     -5.3 +-  0.0 | 0 of 1
+    10% |   76.0 +-  0.0 |   73.1 +-  0.0 |     -2.9 +-  0.0 | 0 of 1
+    20% |   84.0 +-  0.0 |   77.8 +-  0.0 |     -6.2 +-  0.0 | 0 of 1
+    40% |   84.4 +-  0.0 |   84.0 +-  0.0 |     -0.4 +-  0.0 | 0 of 1
+    60% |   85.8 +-  0.0 |   84.9 +-  0.0 |     -0.9 +-  0.0 | 0 of 1
+    80% |   89.1 +-  0.0 |   87.1 +-  0.0 |     -2.0 +-  0.0 | 0 of 1
+   100% |   93.1 +-  0.0 |   90.0 +-  0.0 |     -3.1 +-  0.0 | 0 of 1
+
+median firmness error [%]
+ travel |      baseline |           snn |    snn - baseline | seeds where snn is better
+     5% |   17.0 +-  0.0 |   27.8 +-  0.0 |    +10.8 +-  0.0 | 0 of 1
+    10% |   17.8 +-  0.0 |   25.3 +-  0.0 |     +7.6 +-  0.0 | 0 of 1
+    20% |   15.2 +-  0.0 |   21.9 +-  0.0 |     +6.7 +-  0.0 | 0 of 1
+    40% |   14.1 +-  0.0 |   19.3 +-  0.0 |     +5.2 +-  0.0 | 0 of 1
+    60% |   12.8 +-  0.0 |   18.4 +-  0.0 |     +5.6 +-  0.0 | 0 of 1
+    80% |   10.7 +-  0.0 |   17.2 +-  0.0 |     +6.6 +-  0.0 | 0 of 1
+   100% |    7.0 +-  0.0 |   12.7 +-  0.0 |     +5.7 +-  0.0 | 0 of 1

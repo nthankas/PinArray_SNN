@@ -1,0 +1,131 @@
+
+=== seed 0 ===
+LSTM on cuda: 21698 parameters, 150 epochs, 2100 train grasps
+  epoch   1  train 0.4637  val 0.4453  (best 0.4453 at 1)
+  epoch  10  train 0.3794  val 0.3599  (best 0.3599 at 10)
+  epoch  20  train 0.1438  val 0.1521  (best 0.1521 at 20)
+  epoch  30  train 0.1287  val 0.1335  (best 0.1122 at 27)
+  epoch  40  train 0.1017  val 0.1244  (best 0.1011 at 35)
+  epoch  50  train 0.0832  val 0.0815  (best 0.0699 at 49)
+  epoch  60  train 0.0688  val 0.0685  (best 0.0582 at 54)
+  epoch  70  train 0.0711  val 0.0599  (best 0.0544 at 65)
+  epoch  80  train 0.0594  val 0.0517  (best 0.0517 at 80)
+  epoch  90  train 0.0551  val 0.0543  (best 0.0501 at 85)
+  epoch 100  train 0.0509  val 0.0498  (best 0.0474 at 99)
+  epoch 110  train 0.0501  val 0.0533  (best 0.0469 at 103)
+  epoch 120  train 0.0473  val 0.0493  (best 0.0457 at 114)
+  epoch 130  train 0.0461  val 0.0479  (best 0.0457 at 114)
+  epoch 140  train 0.0450  val 0.0457  (best 0.0451 at 135)
+  epoch 150  train 0.0447  val 0.0457  (best 0.0451 at 135)
+seed 0 done in 10.3 min
+
+=== seed 1 ===
+LSTM on cuda: 21698 parameters, 150 epochs, 2100 train grasps
+  epoch   1  train 0.4656  val 0.4654  (best 0.4654 at 1)
+  epoch  10  train 0.4134  val 0.3742  (best 0.3742 at 10)
+  epoch  20  train 0.1785  val 0.1445  (best 0.1445 at 20)
+  epoch  30  train 0.1527  val 0.1359  (best 0.1159 at 28)
+  epoch  40  train 0.1135  val 0.1105  (best 0.1009 at 38)
+  epoch  50  train 0.0877  val 0.0711  (best 0.0711 at 50)
+  epoch  60  train 0.0750  val 0.0692  (best 0.0652 at 56)
+  epoch  70  train 0.0653  val 0.0647  (best 0.0584 at 68)
+  epoch  80  train 0.0654  val 0.0604  (best 0.0521 at 79)
+  epoch  90  train 0.0553  val 0.0510  (best 0.0510 at 90)
+  epoch 100  train 0.0542  val 0.0538  (best 0.0507 at 96)
+  epoch 110  train 0.0534  val 0.0517  (best 0.0492 at 104)
+  epoch 120  train 0.0495  val 0.0482  (best 0.0482 at 120)
+  epoch 130  train 0.0483  val 0.0488  (best 0.0480 at 124)
+  epoch 140  train 0.0476  val 0.0476  (best 0.0476 at 140)
+  epoch 150  train 0.0471  val 0.0478  (best 0.0476 at 140)
+seed 1 done in 8.4 min
+
+=== seed 2 ===
+LSTM on cuda: 21698 parameters, 150 epochs, 2100 train grasps
+  epoch   1  train 0.4685  val 0.4583  (best 0.4583 at 1)
+  epoch  10  train 0.4174  val 0.3739  (best 0.3739 at 10)
+  epoch  20  train 0.1487  val 0.1423  (best 0.1423 at 20)
+  epoch  30  train 0.1272  val 0.1184  (best 0.1184 at 30)
+  epoch  40  train 0.1181  val 0.1080  (best 0.1025 at 37)
+  epoch  50  train 0.0857  val 0.0778  (best 0.0696 at 49)
+  epoch  60  train 0.0686  val 0.0845  (best 0.0651 at 56)
+  epoch  70  train 0.0641  val 0.0864  (best 0.0598 at 69)
+  epoch  80  train 0.0581  val 0.0616  (best 0.0593 at 78)
+  epoch  90  train 0.0550  val 0.0604  (best 0.0579 at 84)
+  epoch 100  train 0.0514  val 0.0582  (best 0.0553 at 95)
+  epoch 110  train 0.0516  val 0.0577  (best 0.0550 at 108)
+  epoch 120  train 0.0497  val 0.0557  (best 0.0550 at 108)
+  epoch 130  train 0.0470  val 0.0535  (best 0.0535 at 130)
+  epoch 140  train 0.0458  val 0.0536  (best 0.0532 at 137)
+  epoch 150  train 0.0453  val 0.0535  (best 0.0532 at 137)
+seed 2 done in 9.9 min
+
+=== seed 3 ===
+seed 0: already done (lstm_seed0.json)
+seed 1: already done (lstm_seed1.json)
+seed 2: already done (lstm_seed2.json)
+
+=== seed 3 ===
+LSTM on cuda: 21698 parameters, 150 epochs, 2100 train grasps
+  epoch   1  train 0.4661  val 0.4472  (best 0.4472 at 1)
+  epoch  10  train 0.4471  val 0.4075  (best 0.4075 at 10)
+seed 0: already done (lstm_seed0.json)
+seed 1: already done (lstm_seed1.json)
+seed 2: already done (lstm_seed2.json)
+
+=== seed 3 ===
+LSTM on cuda: 21698 parameters, 150 epochs, 2100 train grasps
+  epoch   1  train 0.4661  val 0.4472  (best 0.4472 at 1)
+  epoch  10  train 0.4471  val 0.4075  (best 0.4075 at 10)
+  epoch  20  train 0.1327  val 0.1173  (best 0.1173 at 20)
+  epoch  30  train 0.1300  val 0.1091  (best 0.0995 at 28)
+  epoch  40  train 0.1010  val 0.0971  (best 0.0784 at 37)
+  epoch  50  train 0.0837  val 0.0723  (best 0.0703 at 44)
+  epoch  60  train 0.0736  val 0.0690  (best 0.0640 at 57)
+  epoch  70  train 0.0650  val 0.0541  (best 0.0541 at 70)
+  epoch  80  train 0.0613  val 0.0506  (best 0.0506 at 80)
+  epoch  90  train 0.0556  val 0.0491  (best 0.0487 at 87)
+  epoch 100  train 0.0533  val 0.0647  (best 0.0487 at 87)
+  epoch 110  train 0.0518  val 0.0479  (best 0.0474 at 108)
+  epoch 120  train 0.0495  val 0.0466  (best 0.0466 at 120)
+  epoch 130  train 0.0478  val 0.0462  (best 0.0459 at 125)
+  epoch 140  train 0.0468  val 0.0456  (best 0.0454 at 139)
+  epoch 150  train 0.0464  val 0.0456  (best 0.0454 at 139)
+seed 3 done in 13.6 min
+
+=== seed 4 ===
+LSTM on cuda: 21698 parameters, 150 epochs, 2100 train grasps
+  epoch   1  train 0.4657  val 0.4982  (best 0.4982 at 1)
+  epoch  10  train 0.4366  val 0.4280  (best 0.4280 at 10)
+  epoch  20  train 0.1425  val 0.1321  (best 0.1321 at 20)
+  epoch  30  train 0.1315  val 0.1192  (best 0.1192 at 30)
+  epoch  40  train 0.1306  val 0.1327  (best 0.1159 at 31)
+  epoch  50  train 0.1151  val 0.0924  (best 0.0924 at 50)
+  epoch  60  train 0.0757  val 0.0685  (best 0.0685 at 60)
+  epoch  70  train 0.0694  val 0.0636  (best 0.0636 at 70)
+  epoch  80  train 0.0597  val 0.0656  (best 0.0590 at 77)
+  epoch  90  train 0.0582  val 0.0660  (best 0.0555 at 86)
+  epoch 100  train 0.0548  val 0.0562  (best 0.0555 at 86)
+  epoch 110  train 0.0535  val 0.0562  (best 0.0548 at 109)
+  epoch 120  train 0.0504  val 0.0526  (best 0.0526 at 120)
+  epoch 130  train 0.0490  val 0.0531  (best 0.0526 at 120)
+  epoch 140  train 0.0484  val 0.0525  (best 0.0522 at 138)
+  epoch 150  train 0.0480  val 0.0523  (best 0.0522 at 138)
+seed 4 done in 8.6 min
+
+Test split, 5 seeds (0, 1, 2, 3, 4): mean +- standard deviation
+
+ripeness accuracy [%]
+ travel |      baseline |          lstm |   lstm - baseline | seeds where lstm is better
+    20% |   82.1 +-  1.3 |   85.1 +-  0.9 |     +3.0 +-  1.1 | 5 of 5
+    40% |   86.2 +-  1.1 |   89.1 +-  0.3 |     +2.9 +-  0.9 | 5 of 5
+    60% |   87.2 +-  2.0 |   91.2 +-  1.5 |     +4.0 +-  0.8 | 5 of 5
+    80% |   90.9 +-  1.2 |   92.2 +-  1.2 |     +1.3 +-  0.8 | 5 of 5
+   100% |   95.0 +-  1.3 |   92.9 +-  2.0 |     -2.0 +-  1.0 | 0 of 5
+
+median firmness error [%]
+ travel |      baseline |          lstm |   lstm - baseline | seeds where lstm is better
+    20% |   15.6 +-  0.5 |   15.2 +-  1.2 |     -0.5 +-  1.3 | 4 of 5
+    40% |   14.8 +-  0.6 |   13.9 +-  1.1 |     -0.8 +-  0.6 | 4 of 5
+    60% |   12.3 +-  0.9 |   12.4 +-  1.3 |     +0.1 +-  1.4 | 3 of 5
+    80% |   10.4 +-  0.4 |   11.8 +-  1.1 |     +1.4 +-  1.4 | 1 of 5
+   100% |    6.4 +-  0.5 |   10.0 +-  0.7 |     +3.6 +-  1.1 | 0 of 5

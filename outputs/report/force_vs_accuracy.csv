@@ -1,0 +1,4 @@
+target_accuracy_percent,physics baseline (mujoco_rigid_43kpa),mujoco_rigid_43kpa/lstm,mujoco_rigid_43kpa/snn,source_experiments,source_commit
+80.0,1.0294149241796353,0.8618409226811123,1.054342716932297,mujoco_rigid_43kpa/lstm mujoco_rigid_43kpa/snn,df7e0f5+
+85.0,1.5527201987739312,1.0481381886219852,1.4444417830497502,mujoco_rigid_43kpa/lstm mujoco_rigid_43kpa/snn,df7e0f5+
+90.0,2.378941942367875,1.7422074262912453,2.6083571838610107,mujoco_rigid_43kpa/lstm mujoco_rigid_43kpa/snn,df7e0f5+

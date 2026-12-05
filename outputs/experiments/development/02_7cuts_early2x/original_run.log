@@ -1,0 +1,77 @@
+
+=== seed 0 ===
+LSTM on cuda: 21698 parameters, 150 epochs, 2100 train grasps
+  epoch   1  train 0.4638  val 0.4454  (best 0.4454 at 1)
+  epoch  10  train 0.4465  val 0.4108  (best 0.4108 at 10)
+  epoch  20  train 0.2244  val 0.2265  (best 0.2265 at 20)
+  epoch  30  train 0.2108  val 0.2059  (best 0.1928 at 26)
+  epoch  40  train 0.1828  val 0.2139  (best 0.1634 at 39)
+  epoch  50  train 0.1611  val 0.2143  (best 0.1439 at 48)
+  epoch  60  train 0.1531  val 0.1396  (best 0.1348 at 53)
+  epoch  70  train 0.1360  val 0.1444  (best 0.1277 at 67)
+  epoch  80  train 0.1303  val 0.1258  (best 0.1256 at 78)
+  epoch  90  train 0.1315  val 0.1622  (best 0.1212 at 83)
+  epoch 100  train 0.1183  val 0.1215  (best 0.1210 at 94)
+  epoch 110  train 0.1191  val 0.1186  (best 0.1186 at 110)
+  epoch 120  train 0.1142  val 0.1207  (best 0.1184 at 117)
+  epoch 130  train 0.1140  val 0.1204  (best 0.1174 at 127)
+  epoch 140  train 0.1118  val 0.1172  (best 0.1167 at 133)
+  epoch 150  train 0.1113  val 0.1169  (best 0.1167 at 133)
+seed 0 done in 13.7 min
+
+=== seed 1 ===
+LSTM on cuda: 21698 parameters, 150 epochs, 2100 train grasps
+  epoch   1  train 0.4657  val 0.4656  (best 0.4656 at 1)
+  epoch  10  train 0.4535  val 0.4483  (best 0.4483 at 10)
+  epoch  20  train 0.2634  val 0.2392  (best 0.2392 at 20)
+  epoch  30  train 0.2124  val 0.2013  (best 0.1934 at 28)
+  epoch  40  train 0.2015  val 0.1632  (best 0.1632 at 40)
+  epoch  50  train 0.1827  val 0.1896  (best 0.1464 at 48)
+  epoch  60  train 0.1682  val 0.1481  (best 0.1410 at 56)
+  epoch  70  train 0.1384  val 0.1352  (best 0.1252 at 69)
+  epoch  80  train 0.1423  val 0.1227  (best 0.1227 at 80)
+  epoch  90  train 0.1320  val 0.1235  (best 0.1214 at 86)
+  epoch 100  train 0.1302  val 0.1222  (best 0.1176 at 93)
+  epoch 110  train 0.1259  val 0.1180  (best 0.1160 at 107)
+  epoch 120  train 0.1219  val 0.1241  (best 0.1155 at 113)
+  epoch 130  train 0.1179  val 0.1175  (best 0.1150 at 128)
+  epoch 140  train 0.1161  val 0.1153  (best 0.1150 at 128)
+  epoch 150  train 0.1155  val 0.1153  (best 0.1150 at 128)
+seed 1 done in 11.7 min
+
+Test split, 2 seeds (0, 1): mean +- standard deviation
+
+ripeness accuracy [%]
+ travel |      baseline |          lstm |   lstm - baseline | seeds where lstm is better
+     5% |   77.3 +-  0.3 |   79.6 +-  1.6 |     +2.2 +-  1.9 | 2 of 2
+    10% |   78.3 +-  3.3 |   80.6 +-  1.7 |     +2.2 +-  1.6 | 2 of 2
+    20% |   83.0 +-  1.4 |   84.9 +-  2.8 |     +1.9 +-  4.2 | 1 of 2
+    40% |   85.7 +-  1.7 |   88.3 +-  3.3 |     +2.7 +-  1.6 | 2 of 2
+    60% |   87.6 +-  2.5 |   89.9 +-  3.0 |     +2.3 +-  0.5 | 2 of 2
+    80% |   90.6 +-  2.0 |   90.7 +-  3.1 |     +0.1 +-  1.1 | 1 of 2
+   100% |   94.6 +-  2.0 |   92.1 +-  3.0 |     -2.4 +-  0.9 | 0 of 2
+
+median firmness error [%]
+ travel |      baseline |          lstm |   lstm - baseline | seeds where lstm is better
+     5% |   17.9 +-  1.3 |   18.7 +-  1.4 |     +0.8 +-  0.2 | 0 of 2
+    10% |   17.5 +-  0.4 |   18.0 +-  0.9 |     +0.5 +-  0.5 | 0 of 2
+    20% |   15.3 +-  0.2 |   16.7 +-  0.1 |     +1.4 +-  0.3 | 0 of 2
+    40% |   14.6 +-  0.8 |   15.3 +-  2.0 |     +0.7 +-  2.8 | 1 of 2
+    60% |   12.7 +-  0.1 |   14.3 +-  1.7 |     +1.5 +-  1.6 | 0 of 2
+    80% |   10.6 +-  0.0 |   13.7 +-  2.0 |     +3.0 +-  1.9 | 0 of 2
+   100% |    6.6 +-  0.6 |   10.4 +-  0.8 |     +3.9 +-  1.4 | 0 of 2
+
+=== seed 0 ===
+SNN on cuda: 12994 parameters, 80 epochs, 2100 train grasps
+  epoch   1  train 0.6182  val 0.4526  (best 0.4526 at 1)
+  epoch  10  train 0.4630  val 0.4597  (best 0.4388 at 9)
+  epoch  20  train 0.4792  val 0.3393  (best 0.3156 at 16)
+  epoch  30  train 0.8141  val 0.4359  (best 0.3156 at 16)
+  epoch  40  train 0.3619  val 0.2999  (best 0.2999 at 40)
+  epoch  50  train 0.3180  val 0.2962  (best 0.2897 at 48)
+  epoch  60  train 0.2926  val 0.2850  (best 0.2809 at 53)
+  epoch  70  train 0.2933  val 0.2899  (best 0.2784 at 64)
+  epoch  80  train 0.2943  val 0.2873  (best 0.2784 at 64)
+seed 0 done in 25.7 min
+
+=== seed 1 ===

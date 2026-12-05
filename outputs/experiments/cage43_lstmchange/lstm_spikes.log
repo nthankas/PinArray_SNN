@@ -1,0 +1,132 @@
+
+=== cage43_lstmchange: lstm_spikes seed 0 ===
+MuJoCo dataset: data/mujoco/grasps_seed0_93d87b5f19.npz (cached)
+train and val grasps: noise x U[1.0, 2.5], drift x U[0.0, 6.0]; test grasps unchanged
+LSTM_SPIKES on cuda: 21698 parameters, 150 epochs, 2100 train grasps
+  epoch   1  train 0.4633  val 0.4451  (best 0.4451 at 1)
+  epoch  10  train 0.4582  val 0.4382  (best 0.4382 at 10)
+  epoch  20  train 0.2516  val 0.2241  (best 0.2241 at 20)
+  epoch  30  train 0.1939  val 0.1659  (best 0.1620 at 26)
+  epoch  40  train 0.1549  val 0.1561  (best 0.1455 at 39)
+  epoch  50  train 0.1320  val 0.1373  (best 0.1301 at 49)
+  epoch  60  train 0.1233  val 0.1372  (best 0.1221 at 56)
+  epoch  70  train 0.1298  val 0.1327  (best 0.1183 at 66)
+  epoch  80  train 0.1174  val 0.1250  (best 0.1160 at 78)
+  epoch  90  train 0.1054  val 0.1288  (best 0.1083 at 89)
+  epoch 100  train 0.0996  val 0.1093  (best 0.1023 at 98)
+  epoch 110  train 0.0925  val 0.1017  (best 0.1017 at 110)
+  epoch 120  train 0.0886  val 0.1022  (best 0.1017 at 110)
+  epoch 130  train 0.0851  val 0.1026  (best 0.1017 at 110)
+  epoch 140  train 0.0832  val 0.1021  (best 0.1017 at 110)
+  epoch 150  train 0.0826  val 0.1024  (best 0.1017 at 110)
+seed 0 done in 33.3 min
+
+Test split, 1 seeds (0): mean +- standard deviation
+
+ripeness accuracy [%]
+travel     baseline  lstm_spikes  lstm_spikes - baseline  seeds where lstm_spikes is better
+5%      73.1 +- 0.0  78.7 +- 0.0             +5.6 +- 0.0                             1 of 1
+10%     81.6 +- 0.0  81.3 +- 0.0             -0.2 +- 0.0                             0 of 1
+20%     84.9 +- 0.0  84.7 +- 0.0             -0.2 +- 0.0                             0 of 1
+40%     87.3 +- 0.0  86.0 +- 0.0             -1.3 +- 0.0                             0 of 1
+60%     88.4 +- 0.0  87.6 +- 0.0             -0.9 +- 0.0                             0 of 1
+80%     87.8 +- 0.0  88.7 +- 0.0             +0.9 +- 0.0                             1 of 1
+100%    78.7 +- 0.0  90.0 +- 0.0            +11.3 +- 0.0                             1 of 1
+
+median firmness error [%]
+travel     baseline  lstm_spikes  lstm_spikes - baseline  seeds where lstm_spikes is better
+5%      22.2 +- 0.0  22.3 +- 0.0             +0.2 +- 0.0                             0 of 1
+10%     17.3 +- 0.0  16.8 +- 0.0             -0.5 +- 0.0                             1 of 1
+20%     14.3 +- 0.0  13.7 +- 0.0             -0.6 +- 0.0                             1 of 1
+40%     22.5 +- 0.0  11.7 +- 0.0            -10.8 +- 0.0                             1 of 1
+60%     34.2 +- 0.0  10.8 +- 0.0            -23.5 +- 0.0                             1 of 1
+80%     42.2 +- 0.0  11.0 +- 0.0            -31.2 +- 0.0                             1 of 1
+100%    42.4 +- 0.0  10.9 +- 0.0            -31.5 +- 0.0                             1 of 1
+
+=== cage43_lstmchange: lstm_spikes seed 1 ===
+MuJoCo dataset: data/mujoco/grasps_seed1_9d00272767.npz (cached)
+train and val grasps: noise x U[1.0, 2.5], drift x U[0.0, 6.0]; test grasps unchanged
+LSTM_SPIKES on cuda: 21698 parameters, 150 epochs, 2100 train grasps
+  epoch   1  train 0.4652  val 0.4646  (best 0.4646 at 1)
+  epoch  10  train 0.4530  val 0.4533  (best 0.4533 at 10)
+  epoch  20  train 0.3268  val 0.3678  (best 0.2884 at 16)
+  epoch  30  train 0.3009  val 0.2363  (best 0.2363 at 30)
+  epoch  40  train 0.1776  val 0.1751  (best 0.1476 at 37)
+  epoch  50  train 0.1644  val 0.1403  (best 0.1337 at 46)
+  epoch  60  train 0.1381  val 0.1314  (best 0.1254 at 56)
+  epoch  70  train 0.1315  val 0.1410  (best 0.1223 at 63)
+  epoch  80  train 0.1232  val 0.1132  (best 0.1132 at 80)
+  epoch  90  train 0.1222  val 0.1250  (best 0.1086 at 89)
+  epoch 100  train 0.1092  val 0.1064  (best 0.1051 at 99)
+  epoch 110  train 0.1066  val 0.1048  (best 0.1025 at 108)
+  epoch 120  train 0.1000  val 0.1001  (best 0.0987 at 118)
+  epoch 130  train 0.0977  val 0.0990  (best 0.0976 at 126)
+  epoch 140  train 0.0955  val 0.0983  (best 0.0972 at 133)
+  epoch 150  train 0.0950  val 0.0982  (best 0.0972 at 133)
+seed 1 done in 36.2 min
+
+Test split, 1 seeds (1): mean +- standard deviation
+
+ripeness accuracy [%]
+travel     baseline  lstm_spikes  lstm_spikes - baseline  seeds where lstm_spikes is better
+5%      79.6 +- 0.0  82.7 +- 0.0             +3.1 +- 0.0                             1 of 1
+10%     83.3 +- 0.0  86.4 +- 0.0             +3.1 +- 0.0                             1 of 1
+20%     87.8 +- 0.0  88.9 +- 0.0             +1.1 +- 0.0                             1 of 1
+40%     90.9 +- 0.0  90.2 +- 0.0             -0.7 +- 0.0                             0 of 1
+60%     90.7 +- 0.0  90.7 +- 0.0             +0.0 +- 0.0                             0 of 1
+80%     89.8 +- 0.0  92.0 +- 0.0             +2.2 +- 0.0                             1 of 1
+100%    82.0 +- 0.0  89.3 +- 0.0             +7.3 +- 0.0                             1 of 1
+
+median firmness error [%]
+travel     baseline  lstm_spikes  lstm_spikes - baseline  seeds where lstm_spikes is better
+5%      23.6 +- 0.0  18.7 +- 0.0             -4.9 +- 0.0                             1 of 1
+10%     18.1 +- 0.0  15.4 +- 0.0             -2.7 +- 0.0                             1 of 1
+20%     13.8 +- 0.0  11.8 +- 0.0             -2.0 +- 0.0                             1 of 1
+40%     23.9 +- 0.0  10.9 +- 0.0            -13.0 +- 0.0                             1 of 1
+60%     33.8 +- 0.0   9.3 +- 0.0            -24.4 +- 0.0                             1 of 1
+80%     42.4 +- 0.0  10.5 +- 0.0            -31.9 +- 0.0                             1 of 1
+100%    42.4 +- 0.0  10.6 +- 0.0            -31.9 +- 0.0                             1 of 1
+
+=== cage43_lstmchange: lstm_spikes seed 2 ===
+MuJoCo dataset: data/mujoco/grasps_seed2_ab34469aaf.npz (cached)
+train and val grasps: noise x U[1.0, 2.5], drift x U[0.0, 6.0]; test grasps unchanged
+LSTM_SPIKES on cuda: 21698 parameters, 150 epochs, 2100 train grasps
+  epoch   1  train 0.4669  val 0.4535  (best 0.4535 at 1)
+  epoch  10  train 0.4545  val 0.4345  (best 0.4345 at 10)
+  epoch  20  train 0.3519  val 0.3647  (best 0.2993 at 18)
+  epoch  30  train 0.1919  val 0.1916  (best 0.1916 at 30)
+  epoch  40  train 0.1448  val 0.1841  (best 0.1500 at 37)
+  epoch  50  train 0.1333  val 0.1520  (best 0.1376 at 47)
+  epoch  60  train 0.1255  val 0.1313  (best 0.1313 at 60)
+  epoch  70  train 0.1219  val 0.1256  (best 0.1256 at 70)
+  epoch  80  train 0.1120  val 0.1284  (best 0.1226 at 76)
+  epoch  90  train 0.1084  val 0.1235  (best 0.1193 at 81)
+  epoch 100  train 0.1024  val 0.1169  (best 0.1169 at 100)
+  epoch 110  train 0.0968  val 0.1164  (best 0.1164 at 110)
+  epoch 120  train 0.0945  val 0.1161  (best 0.1156 at 117)
+  epoch 130  train 0.0917  val 0.1152  (best 0.1142 at 126)
+  epoch 140  train 0.0887  val 0.1153  (best 0.1142 at 132)
+  epoch 150  train 0.0880  val 0.1153  (best 0.1142 at 132)
+seed 2 done in 28.9 min
+
+Test split, 1 seeds (2): mean +- standard deviation
+
+ripeness accuracy [%]
+travel     baseline  lstm_spikes  lstm_spikes - baseline  seeds where lstm_spikes is better
+5%      71.1 +- 0.0  78.2 +- 0.0             +7.1 +- 0.0                             1 of 1
+10%     79.8 +- 0.0  82.9 +- 0.0             +3.1 +- 0.0                             1 of 1
+20%     85.8 +- 0.0  86.4 +- 0.0             +0.7 +- 0.0                             1 of 1
+40%     89.6 +- 0.0  88.4 +- 0.0             -1.1 +- 0.0                             0 of 1
+60%     89.3 +- 0.0  89.1 +- 0.0             -0.2 +- 0.0                             0 of 1
+80%     89.3 +- 0.0  88.4 +- 0.0             -0.9 +- 0.0                             0 of 1
+100%    81.8 +- 0.0  84.0 +- 0.0             +2.2 +- 0.0                             1 of 1
+
+median firmness error [%]
+travel     baseline  lstm_spikes  lstm_spikes - baseline  seeds where lstm_spikes is better
+5%      23.9 +- 0.0  21.4 +- 0.0             -2.5 +- 0.0                             1 of 1
+10%     17.3 +- 0.0  16.8 +- 0.0             -0.5 +- 0.0                             1 of 1
+20%     14.5 +- 0.0  12.4 +- 0.0             -2.1 +- 0.0                             1 of 1
+40%     22.1 +- 0.0  11.7 +- 0.0            -10.4 +- 0.0                             1 of 1
+60%     33.4 +- 0.0  12.5 +- 0.0            -20.9 +- 0.0                             1 of 1
+80%     41.9 +- 0.0  11.8 +- 0.0            -30.1 +- 0.0                             1 of 1
+100%    41.9 +- 0.0  11.7 +- 0.0            -30.2 +- 0.0                             1 of 1

@@ -1,0 +1,37 @@
+seed,method,K,accuracy,median_ms,p90_ms,travel_percent,peak_force_N,compute_ms,device,source_experiments,source_commit
+0,lstm,2,77.55555555555556,25.0,25.0,1.3193120248615742,0.8322734236717224,,,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+0,lstm,4,79.55555555555556,75.0,77.50000000000057,4.094851016998291,0.8708450794219971,,,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+0,lstm,8,82.88888888888889,175.0,300.0,10.291863232851028,0.9585224986076355,,,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+0,snn,2,71.33333333333334,25.0,25.0,1.411514263600111,0.8335744738578796,,,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+0,snn,4,74.0,75.0,125.0,4.327015206217766,0.8748065829277039,,,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+0,snn,8,76.22222222222223,175.0,325.0,10.906566679477692,0.9705786108970642,,,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+0,baseline (5% grid),2,78.88888888888889,200.0,300.0,10.828550904989243,0.9695415496826172,,,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+0,baseline (5% grid),4,85.11111111111111,400.0,800.0,25.003165006637573,1.2019580602645874,,,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+0,baseline (5% grid),8,90.44444444444444,800.0,2000.0,54.74647283554077,1.743654727935791,,,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+1,lstm,2,79.33333333333333,25.0,25.0,1.3274508528411388,0.7964680790901184,,,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+1,lstm,4,80.44444444444444,75.0,75.0,4.144158214330673,0.8363978266716003,,,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+1,lstm,8,85.33333333333334,175.0,325.0,10.451680421829224,0.9281807541847229,,,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+1,snn,2,71.77777777777777,25.0,25.0,1.3386801816523075,0.7970262765884399,,,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+1,snn,4,74.44444444444444,75.0,75.0,4.231738671660423,0.839172899723053,,,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+1,snn,8,78.0,175.0,302.50000000000057,10.522934049367905,0.9336469173431396,,,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+1,baseline (5% grid),2,80.44444444444444,200.0,300.0,10.944139957427979,0.9385240077972412,,,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+1,baseline (5% grid),4,85.77777777777777,400.0,800.0,24.50556755065918,1.1661583185195923,,,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+1,baseline (5% grid),8,92.0,800.0,1900.0,53.91426682472229,1.7232263088226318,,,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+2,lstm,2,75.77777777777777,25.0,25.0,1.3247447088360786,0.7573683261871338,,,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+2,lstm,4,77.33333333333333,75.0,77.50000000000057,4.2230140417814255,0.7963099479675293,,,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+2,lstm,8,81.11111111111111,175.0,300.0,10.450053215026855,0.882923424243927,,,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+2,snn,2,69.33333333333334,25.0,25.0,1.3330450281500816,0.7577040195465088,,,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+2,snn,4,70.88888888888889,75.0,75.0,4.150768369436264,0.7955799698829651,,,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+2,snn,8,73.55555555555556,175.0,300.0,10.173134505748749,0.877628743648529,,,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+2,baseline (5% grid),2,80.0,200.0,300.0,11.134655773639679,0.89508455991745,,,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+2,baseline (5% grid),4,85.55555555555556,400.0,700.0,24.26196187734604,1.1014779806137085,,,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+2,baseline (5% grid),8,90.0,800.0,2000.0,55.805301666259766,1.6706541776657104,,,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+0,lstm,,,,,,,0.0022599815236805177,cuda,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+0,snn,,,,,,,0.6903976334230195,cuda,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+0,baseline (one estimate),,,,,,,0.6515819986816496,cuda,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+1,lstm,,,,,,,0.0022861206752067017,cuda,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+1,snn,,,,,,,0.6012946912947232,cuda,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+1,baseline (one estimate),,,,,,,0.6011064979247749,cuda,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+2,lstm,,,,,,,0.0026395860233295694,cuda,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+2,snn,,,,,,,0.6587985307478239,cuda,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+
+2,baseline (one estimate),,,,,,,0.6463280005846173,cuda,mujoco_rigid_43kpa/snn mujoco_rigid_43kpa/lstm,df7e0f5+

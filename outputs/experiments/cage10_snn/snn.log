@@ -1,0 +1,193 @@
+
+=== cage10_snn: snn seed 0 ===
+MuJoCo dataset: data/mujoco/grasps_seed0_e86d3c1f48.npz (cached)
+train and val grasps: noise x U[1.0, 2.5], drift x U[0.0, 6.0]; test grasps unchanged
+  starting spike rates per layer: 0.053, 0.047, 0.046
+SNN on cuda: 21998 parameters, 150 epochs, 2100 train grasps
+  epoch   1  train 4.4811  val 1.2777  (best 1.2777 at 1)
+  epoch  10  train 0.4662  val 0.4344  (best 0.4344 at 10)
+  epoch  20  train 0.4379  val 0.2997  (best 0.2931 at 19)
+  epoch  30  train 0.2896  val 0.7458  (best 0.2448 at 27)
+  epoch  40  train 0.2711  val 0.2840  (best 0.2302 at 38)
+  epoch  50  train 0.2395  val 0.3222  (best 0.2249 at 44)
+  epoch  60  train 0.2222  val 0.2210  (best 0.2151 at 59)
+  epoch  70  train 0.2612  val 0.3575  (best 0.2064 at 69)
+  epoch  80  train 0.2220  val 0.2387  (best 0.2064 at 69)
+  epoch  90  train 0.2083  val 0.2130  (best 0.2064 at 69)
+  epoch 100  train 0.1906  val 0.2005  (best 0.2000 at 98)
+  epoch 110  train 0.1845  val 0.2005  (best 0.2000 at 98)
+  epoch 120  train 0.1784  val 0.2099  (best 0.1937 at 116)
+  epoch 130  train 0.1738  val 0.1899  (best 0.1879 at 121)
+  epoch 140  train 0.1709  val 0.1879  (best 0.1849 at 137)
+  epoch 150  train 0.1702  val 0.1851  (best 0.1849 at 137)
+  spikes per neuron per time step on the test split: input 0.051, layer1 0.062 (33% of neurons never fire), layer2 0.252 (17% of neurons never fire), layer3 0.150 (29% of neurons never fire)
+seed 0 done in 298.9 min
+
+Test split, 1 seeds (0): mean +- standard deviation
+
+ripeness accuracy [%]
+travel     baseline          snn  snn - baseline  seeds where snn is better
+5%      70.2 +- 0.0  68.4 +- 0.0     -1.8 +- 0.0                     0 of 1
+10%     77.6 +- 0.0  77.1 +- 0.0     -0.4 +- 0.0                     0 of 1
+20%     81.6 +- 0.0  81.3 +- 0.0     -0.2 +- 0.0                     0 of 1
+40%     84.4 +- 0.0  79.8 +- 0.0     -4.7 +- 0.0                     0 of 1
+60%     83.6 +- 0.0  79.1 +- 0.0     -4.4 +- 0.0                     0 of 1
+80%     84.7 +- 0.0  81.3 +- 0.0     -3.3 +- 0.0                     0 of 1
+100%    81.6 +- 0.0  80.0 +- 0.0     -1.6 +- 0.0                     0 of 1
+
+median firmness error [%]
+travel     baseline          snn  snn - baseline  seeds where snn is better
+5%      28.7 +- 0.0  33.1 +- 0.0     +4.4 +- 0.0                     0 of 1
+10%     22.1 +- 0.0  24.6 +- 0.0     +2.5 +- 0.0                     0 of 1
+20%     17.1 +- 0.0  20.2 +- 0.0     +3.2 +- 0.0                     0 of 1
+40%     23.8 +- 0.0  18.2 +- 0.0     -5.6 +- 0.0                     1 of 1
+60%     34.4 +- 0.0  17.4 +- 0.0    -17.0 +- 0.0                     1 of 1
+80%     42.9 +- 0.0  18.0 +- 0.0    -24.9 +- 0.0                     1 of 1
+100%    44.6 +- 0.0  22.3 +- 0.0    -22.4 +- 0.0                     1 of 1
+
+=== cage10_snn: snn seed 1 ===
+MuJoCo dataset: data/mujoco/grasps_seed1_e110eaf573.npz (cached)
+train and val grasps: noise x U[1.0, 2.5], drift x U[0.0, 6.0]; test grasps unchanged
+  starting spike rates per layer: 0.053, 0.046, 0.046
+SNN on cuda: 21998 parameters, 150 epochs, 2100 train grasps
+  epoch   1  train 2.8867  val 0.8125  (best 0.8125 at 1)
+  epoch  10  train 0.3501  val 0.3413  (best 0.3413 at 10)
+  epoch  20  train 0.3635  val 0.2996  (best 0.2965 at 14)
+  epoch  30  train 0.3830  val 0.6385  (best 0.2479 at 28)
+  epoch  40  train 0.2875  val 0.2503  (best 0.2378 at 32)
+  epoch  50  train 0.2955  val 0.2394  (best 0.2378 at 32)
+  epoch  60  train 0.2430  val 0.2234  (best 0.2234 at 60)
+  epoch  70  train 0.2454  val 0.2114  (best 0.2114 at 70)
+  epoch  80  train 0.2401  val 0.2108  (best 0.2065 at 75)
+  epoch  90  train 0.2231  val 0.2075  (best 0.2048 at 89)
+  epoch 100  train 0.2168  val 0.2245  (best 0.2042 at 99)
+  epoch 110  train 0.2123  val 0.2091  (best 0.1989 at 104)
+  epoch 120  train 0.1973  val 0.1932  (best 0.1932 at 120)
+  epoch 130  train 0.1913  val 0.1920  (best 0.1899 at 127)
+  epoch 140  train 0.1877  val 0.1915  (best 0.1868 at 137)
+  epoch 150  train 0.1874  val 0.1910  (best 0.1868 at 137)
+  spikes per neuron per time step on the test split: input 0.051, layer1 0.074 (30% of neurons never fire), layer2 0.337 (17% of neurons never fire), layer3 0.245 (28% of neurons never fire)
+seed 1 done in 290.9 min
+
+Test split, 1 seeds (1): mean +- standard deviation
+
+ripeness accuracy [%]
+travel     baseline          snn  snn - baseline  seeds where snn is better
+5%      75.8 +- 0.0  66.7 +- 0.0     -9.1 +- 0.0                     0 of 1
+10%     75.6 +- 0.0  75.1 +- 0.0     -0.4 +- 0.0                     0 of 1
+20%     81.8 +- 0.0  77.8 +- 0.0     -4.0 +- 0.0                     0 of 1
+40%     84.9 +- 0.0  80.7 +- 0.0     -4.2 +- 0.0                     0 of 1
+60%     87.1 +- 0.0  78.2 +- 0.0     -8.9 +- 0.0                     0 of 1
+80%     86.7 +- 0.0  78.2 +- 0.0     -8.4 +- 0.0                     0 of 1
+100%    84.4 +- 0.0  81.3 +- 0.0     -3.1 +- 0.0                     0 of 1
+
+median firmness error [%]
+travel     baseline          snn  snn - baseline  seeds where snn is better
+5%      30.2 +- 0.0  29.5 +- 0.0     -0.7 +- 0.0                     1 of 1
+10%     22.3 +- 0.0  23.1 +- 0.0     +0.8 +- 0.0                     0 of 1
+20%     15.4 +- 0.0  20.6 +- 0.0     +5.3 +- 0.0                     0 of 1
+40%     22.9 +- 0.0  21.0 +- 0.0     -2.0 +- 0.0                     1 of 1
+60%     34.3 +- 0.0  19.5 +- 0.0    -14.7 +- 0.0                     1 of 1
+80%     42.3 +- 0.0  21.7 +- 0.0    -20.6 +- 0.0                     1 of 1
+100%    44.2 +- 0.0  21.1 +- 0.0    -23.0 +- 0.0                     1 of 1
+
+=== cage10_snn: snn seed 2 ===
+MuJoCo dataset: data/mujoco/grasps_seed2_ff6adadd05.npz (cached)
+train and val grasps: noise x U[1.0, 2.5], drift x U[0.0, 6.0]; test grasps unchanged
+  starting spike rates per layer: 0.053, 0.047, 0.046
+SNN on cuda: 21998 parameters, 150 epochs, 2100 train grasps
+  epoch   1  train 0.4845  val 0.4364  (best 0.4364 at 1)
+  epoch  10  train 0.3634  val 0.3602  (best 0.3516 at 7)
+  epoch  20  train 0.3420  val 0.3648  (best 0.2693 at 19)
+  epoch  30  train 0.2746  val 0.2523  (best 0.2523 at 30)
+  epoch  40  train 0.2803  val 0.5100  (best 0.2523 at 30)
+  epoch  50  train 0.2394  val 0.3858  (best 0.2471 at 46)
+  epoch  60  train 0.2375  val 0.2939  (best 0.2289 at 51)
+  epoch  70  train 0.2103  val 0.2155  (best 0.2126 at 68)
+  epoch  80  train 0.2066  val 0.2011  (best 0.2011 at 80)
+  epoch  90  train 0.2063  val 0.2018  (best 0.1908 at 89)
+  epoch 100  train 0.1879  val 0.2051  (best 0.1908 at 89)
+  epoch 110  train 0.1747  val 0.1864  (best 0.1864 at 110)
+  epoch 120  train 0.1713  val 0.1832  (best 0.1778 at 118)
+  epoch 130  train 0.1684  val 0.1792  (best 0.1778 at 118)
+  epoch 140  train 0.1603  val 0.1785  (best 0.1762 at 137)
+  epoch 150  train 0.1600  val 0.1784  (best 0.1762 at 137)
+  spikes per neuron per time step on the test split: input 0.051, layer1 0.062 (36% of neurons never fire), layer2 0.283 (13% of neurons never fire), layer3 0.194 (23% of neurons never fire)
+seed 2 done in 290.7 min
+
+Test split, 1 seeds (2): mean +- standard deviation
+
+ripeness accuracy [%]
+travel     baseline          snn  snn - baseline  seeds where snn is better
+5%      67.8 +- 0.0  69.8 +- 0.0     +2.0 +- 0.0                     1 of 1
+10%     74.4 +- 0.0  72.0 +- 0.0     -2.4 +- 0.0                     0 of 1
+20%     84.7 +- 0.0  78.0 +- 0.0     -6.7 +- 0.0                     0 of 1
+40%     87.3 +- 0.0  82.0 +- 0.0     -5.3 +- 0.0                     0 of 1
+60%     86.2 +- 0.0  82.9 +- 0.0     -3.3 +- 0.0                     0 of 1
+80%     84.9 +- 0.0  84.9 +- 0.0     +0.0 +- 0.0                     0 of 1
+100%    82.7 +- 0.0  83.1 +- 0.0     +0.4 +- 0.0                     1 of 1
+
+median firmness error [%]
+travel     baseline          snn  snn - baseline  seeds where snn is better
+5%      29.5 +- 0.0  30.8 +- 0.0     +1.3 +- 0.0                     0 of 1
+10%     22.6 +- 0.0  25.0 +- 0.0     +2.4 +- 0.0                     0 of 1
+20%     16.1 +- 0.0  19.6 +- 0.0     +3.5 +- 0.0                     0 of 1
+40%     21.6 +- 0.0  18.4 +- 0.0     -3.2 +- 0.0                     1 of 1
+60%     32.2 +- 0.0  16.8 +- 0.0    -15.4 +- 0.0                     1 of 1
+80%     42.5 +- 0.0  16.1 +- 0.0    -26.4 +- 0.0                     1 of 1
+100%    43.7 +- 0.0  18.7 +- 0.0    -25.0 +- 0.0                     1 of 1
+
+=== cage10_snn: snn seed 3 ===
+MuJoCo dataset: data/mujoco/grasps_seed3_91bc375b7d.npz (cached)
+train and val grasps: noise x U[1.0, 2.5], drift x U[0.0, 6.0]; test grasps unchanged
+  starting spike rates per layer: 0.055, 0.046, 0.047
+SNN on cuda: 21998 parameters, 150 epochs, 2100 train grasps
+  epoch   1  train 0.7243  val 0.5631  (best 0.5631 at 1)
+  epoch  10  train 0.4786  val 0.4756  (best 0.4430 at 9)
+  epoch  20  train 0.3552  val 0.4998  (best 0.2609 at 17)
+  epoch  30  train 0.2796  val 0.2516  (best 0.2307 at 29)
+  epoch  40  train 0.2883  val 0.3230  (best 0.2095 at 38)
+  epoch  50  train 0.2546  val 0.2175  (best 0.2095 at 38)
+  epoch  60  train 0.2504  val 0.2038  (best 0.1997 at 58)
+  epoch  70  train 0.2384  val 0.1974  (best 0.1920 at 68)
+  epoch  80  train 0.2436  val 0.2215  (best 0.1920 at 68)
+  epoch  90  train 0.2196  val 0.1893  (best 0.1893 at 90)
+  epoch 100  train 0.2189  val 0.1876  (best 0.1818 at 99)
+  epoch 110  train 0.2067  val 0.1833  (best 0.1818 at 99)
+  epoch 120  train 0.2061  val 0.1893  (best 0.1749 at 115)
+  epoch 130  train 0.1917  val 0.1737  (best 0.1737 at 130)
+  epoch 140  train 0.1898  val 0.1681  (best 0.1673 at 136)
+  epoch 150  train 0.1877  val 0.1687  (best 0.1660 at 148)
+  spikes per neuron per time step on the test split: input 0.051, layer1 0.060 (39% of neurons never fire), layer2 0.289 (17% of neurons never fire), layer3 0.206 (28% of neurons never fire)
+seed 3 done in 341.2 min
+
+Test split, 1 seeds (3): mean +- standard deviation
+
+ripeness accuracy [%]
+travel     baseline          snn  snn - baseline  seeds where snn is better
+5%      74.7 +- 0.0  71.3 +- 0.0     -3.3 +- 0.0                     0 of 1
+10%     77.3 +- 0.0  75.8 +- 0.0     -1.6 +- 0.0                     0 of 1
+20%     83.6 +- 0.0  79.3 +- 0.0     -4.2 +- 0.0                     0 of 1
+40%     89.3 +- 0.0  85.6 +- 0.0     -3.8 +- 0.0                     0 of 1
+60%     87.6 +- 0.0  84.2 +- 0.0     -3.3 +- 0.0                     0 of 1
+80%     86.0 +- 0.0  84.9 +- 0.0     -1.1 +- 0.0                     0 of 1
+100%    84.2 +- 0.0  80.2 +- 0.0     -4.0 +- 0.0                     0 of 1
+
+median firmness error [%]
+travel     baseline          snn  snn - baseline  seeds where snn is better
+5%      28.3 +- 0.0  28.0 +- 0.0     -0.3 +- 0.0                     1 of 1
+10%     24.0 +- 0.0  25.1 +- 0.0     +1.1 +- 0.0                     0 of 1
+20%     16.7 +- 0.0  20.6 +- 0.0     +3.9 +- 0.0                     0 of 1
+40%     24.0 +- 0.0  17.3 +- 0.0     -6.7 +- 0.0                     1 of 1
+60%     35.1 +- 0.0  19.1 +- 0.0    -15.9 +- 0.0                     1 of 1
+80%     43.8 +- 0.0  18.1 +- 0.0    -25.6 +- 0.0                     1 of 1
+100%    45.3 +- 0.0  22.1 +- 0.0    -23.2 +- 0.0                     1 of 1
+
+=== cage10_snn: snn seed 4 ===
+MuJoCo dataset: data/mujoco/grasps_seed4_fea2f97800.npz (cached)
+train and val grasps: noise x U[1.0, 2.5], drift x U[0.0, 6.0]; test grasps unchanged
+  starting spike rates per layer: 0.054, 0.045, 0.046
+SNN on cuda: 21998 parameters, 150 epochs, 2100 train grasps
+  epoch   1  train 0.5386  val 0.5167  (best 0.5167 at 1)
+
+=== cage10_snn: snn seed 4 ===

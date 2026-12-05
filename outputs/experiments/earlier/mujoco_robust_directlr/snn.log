@@ -1,0 +1,46 @@
+
+=== mujoco_robust_directlr: snn seed 0 ===
+MuJoCo dataset: data/mujoco/grasps_seed0_532342f068.npz (cached)
+train and val grasps: noise x U[1.0, 2.5], drift x U[0.0, 6.0]; test grasps unchanged
+  starting spike rates per layer: 0.045, 0.047, 0.046
+SNN on cuda: 21998 parameters, 150 epochs, 2100 train grasps
+  epoch   1  train 9.1046  val 8.2764  (best 8.2764 at 1)
+  epoch  10  train 0.6031  val 0.5394  (best 0.5394 at 10)
+  epoch  20  train 0.3711  val 0.4756  (best 0.3596 at 19)
+  epoch  30  train 0.4067  val 0.3682  (best 0.3100 at 26)
+  epoch  40  train 0.3898  val 0.4694  (best 0.3100 at 26)
+  epoch  50  train 0.3614  val 0.3203  (best 0.3100 at 26)
+  epoch  60  train 0.6132  val 0.5706  (best 0.3100 at 26)
+  epoch  70  train 0.4919  val 0.5003  (best 0.3100 at 26)
+  epoch  80  train 0.4729  val 0.4793  (best 0.3100 at 26)
+  epoch  90  train 0.4770  val 0.4995  (best 0.3100 at 26)
+  epoch 100  train 0.4716  val 0.4618  (best 0.3100 at 26)
+  epoch 110  train 0.4781  val 0.4734  (best 0.3100 at 26)
+  epoch 120  train 0.4819  val 0.4959  (best 0.3100 at 26)
+  epoch 130  train 0.5002  val 0.4761  (best 0.3100 at 26)
+  epoch 140  train 0.4897  val 0.4715  (best 0.3100 at 26)
+  epoch 150  train 0.4872  val 0.4675  (best 0.3100 at 26)
+  spikes per neuron per time step on the test split: input 0.035, layer1 0.060 (12% of neurons never fire), layer2 0.110 (1% of neurons never fire), layer3 0.136 (11% of neurons never fire)
+seed 0 done in 109.6 min
+
+Test split, 1 seeds (0): mean +- standard deviation
+
+ripeness accuracy [%]
+travel     baseline          snn  snn - baseline  seeds where snn is better
+5%      77.3 +- 0.0  52.0 +- 0.0    -25.3 +- 0.0                     0 of 1
+10%     76.9 +- 0.0  54.9 +- 0.0    -22.0 +- 0.0                     0 of 1
+20%     78.7 +- 0.0  58.7 +- 0.0    -20.0 +- 0.0                     0 of 1
+40%     83.6 +- 0.0  63.6 +- 0.0    -20.0 +- 0.0                     0 of 1
+60%     87.3 +- 0.0  67.3 +- 0.0    -20.0 +- 0.0                     0 of 1
+80%     87.3 +- 0.0  71.1 +- 0.0    -16.2 +- 0.0                     0 of 1
+100%    90.2 +- 0.0  77.3 +- 0.0    -12.9 +- 0.0                     0 of 1
+
+median firmness error [%]
+travel     baseline          snn  snn - baseline  seeds where snn is better
+5%      18.4 +- 0.0  45.3 +- 0.0    +27.0 +- 0.0                     0 of 1
+10%     19.0 +- 0.0  43.6 +- 0.0    +24.6 +- 0.0                     0 of 1
+20%     17.3 +- 0.0  43.9 +- 0.0    +26.7 +- 0.0                     0 of 1
+40%     16.4 +- 0.0  37.4 +- 0.0    +21.0 +- 0.0                     0 of 1
+60%     14.9 +- 0.0  31.2 +- 0.0    +16.3 +- 0.0                     0 of 1
+80%     13.6 +- 0.0  32.6 +- 0.0    +19.1 +- 0.0                     0 of 1
+100%    14.6 +- 0.0  31.8 +- 0.0    +17.1 +- 0.0                     0 of 1

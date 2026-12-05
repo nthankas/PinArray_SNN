@@ -1,0 +1,119 @@
+{
+ "seeds": [
+  "0",
+  "1",
+  "2",
+  "3",
+  "4"
+ ],
+ "mean": {
+  "LSTM, readings": {
+   "nJ_per_step": 3984.7236,
+   "operations_per_step": 894088.0,
+   "steps_per_grasp": 312.75155555555557,
+   "uJ_per_grasp": 1246.2285043589332
+  },
+  "SNN, changes per travel step": {
+   "nJ_per_step": 320.53045290094644,
+   "operations_per_step": 171278.266324862,
+   "input_spikes_per_step": 0.0,
+   "layer1_rate": 0.12165990304302524,
+   "layer2_rate": 0.1991010581166643,
+   "layer3_rate": 0.1380966996913612,
+   "nJ_spike_driven_per_step": 102.26242026326402,
+   "steps_per_grasp": 145.20933333333332,
+   "uJ_per_grasp": 46.58269486444444
+  }
+ },
+ "per_seed": {
+  "LSTM, readings": [
+   {
+    "nJ_per_step": 3984.7236,
+    "operations_per_step": 894088.0,
+    "steps_per_grasp": 311.02222222222224,
+    "uJ_per_grasp": 1239.3375890133334
+   },
+   {
+    "nJ_per_step": 3984.7236,
+    "operations_per_step": 894088.0,
+    "steps_per_grasp": 313.32666666666665,
+    "uJ_per_grasp": 1248.5201631759999
+   },
+   {
+    "nJ_per_step": 3984.7236,
+    "operations_per_step": 894088.0,
+    "steps_per_grasp": 311.23555555555555,
+    "uJ_per_grasp": 1240.1876633813333
+   },
+   {
+    "nJ_per_step": 3984.7236,
+    "operations_per_step": 894088.0,
+    "steps_per_grasp": 314.59555555555556,
+    "uJ_per_grasp": 1253.5763346773333
+   },
+   {
+    "nJ_per_step": 3984.7236,
+    "operations_per_step": 894088.0,
+    "steps_per_grasp": 313.5777777777778,
+    "uJ_per_grasp": 1249.5207715466665
+   }
+  ],
+  "SNN, changes per travel step": [
+   {
+    "nJ_per_step": 370.81435671686467,
+    "operations_per_step": 225751.35434567824,
+    "input_spikes_per_step": 0.0,
+    "layer1_rate": 0.12787258010816357,
+    "layer2_rate": 0.3456432766784632,
+    "layer3_rate": 0.18534976407531267,
+    "nJ_spike_driven_per_step": 150.98216917457557,
+    "steps_per_grasp": 148.4488888888889,
+    "uJ_per_grasp": 55.04697923866665
+   },
+   {
+    "nJ_per_step": 317.9719706657507,
+    "operations_per_step": 171125.29432613042,
+    "input_spikes_per_step": 0.0,
+    "layer1_rate": 0.14793029851105646,
+    "layer2_rate": 0.17435420046410974,
+    "layer3_rate": 0.1499165535486939,
+    "nJ_spike_driven_per_step": 102.71359051648764,
+    "steps_per_grasp": 142.32888888888888,
+    "uJ_per_grasp": 45.25659728266666
+   },
+   {
+    "nJ_per_step": 303.28986023012425,
+    "operations_per_step": 151735.11106860885,
+    "input_spikes_per_step": 0.0,
+    "layer1_rate": 0.10702113798237199,
+    "layer2_rate": 0.1585111165022413,
+    "layer3_rate": 0.07962082739428243,
+    "nJ_spike_driven_per_step": 84.58887178835914,
+    "steps_per_grasp": 145.23555555555555,
+    "uJ_per_grasp": 44.04847134488889
+   },
+   {
+    "nJ_per_step": 287.9164318647352,
+    "operations_per_step": 135938.0892384819,
+    "input_spikes_per_step": 0.0,
+    "layer1_rate": 0.10505552010588952,
+    "layer2_rate": 0.1164460054649304,
+    "layer3_rate": 0.08436903176463004,
+    "nJ_spike_driven_per_step": 70.65276777541982,
+    "steps_per_grasp": 144.50666666666666,
+    "uJ_per_grasp": 41.60584384733334
+   },
+   {
+    "nJ_per_step": 322.65964502725734,
+    "operations_per_step": 171841.48264541055,
+    "input_spikes_per_step": 0.0,
+    "layer1_rate": 0.12041997850764458,
+    "layer2_rate": 0.20055069147357674,
+    "layer3_rate": 0.1912273216738869,
+    "nJ_spike_driven_per_step": 102.37470206147786,
+    "steps_per_grasp": 145.52666666666667,
+    "uJ_per_grasp": 46.955582608666674
+   }
+  ]
+ }
+}
