@@ -82,10 +82,12 @@ input entries, mean |dF| 0.04 N). Per firm fruit, 43 minus 24 kPa in log k at 10
 |change| (max): SNN 0.013 / 0.019 / 0.036 / 0.051 / 0.057 (0.22), LSTM on changes 0.057 / 0.126 / 0.357 / 0.443 /
 0.310 (0.89). So the equal class means are not the same data scored twice.
 
-**Energy, corrected 2026-12-04.** `analysis/energy.py` counted no operations for the first layer of the
-changes-input SNN (its input is a graded value, and the stored `input_spikes_per_step` is 0). Adding a multiply-add
-per first-layer weight per step (2 x 83 x 50 at 4.6 pJ = 38 nJ) gives 359 nJ per step and 52 uJ per grasp instead of
-47, so the SNN needs 11 times less than the LSTM on the same input (579 uJ), not 12. Not recomputed by the script.
+**Energy, checked 2026-12-04.** `scripts/short_grasps/energy_inputs.py` already counts the first layer of the
+changes-input SNN (a multiply-add per weight per step, 2 x 83 x 50 at 4.6 pJ = 38 nJ, under "analog input into layer
+1"); the stored `input_spikes_per_step` of 0 only means no input spikes. The stored 320.5 nJ per step cannot be
+reached without that term (the every-step parts sum to 166 nJ plus at most 32 nJ for layer 3's input, against 218
+stored). So 47 uJ per grasp and 12 times less than the LSTM on the same input (579 uJ) stand. A note here earlier
+today added the 38 nJ a second time (52 uJ, 11 times); that was a double count.
 
 **Regularized LSTM on changes (cage10reg_lstmchange, 2026-12-04).** Is the drop of the LSTM on changes at 43 kPa
 overfitting that regularization removes? `configs/cage10reg_lstmchange.yaml` is cage10_lstmchange with

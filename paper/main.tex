@@ -35,7 +35,7 @@ the change of force per step of finger travel, which is the stiffness-dependent 
 on brake pressure, closing speed or sample rate. At a brake pressure outside the trained range the SNN keeps 84\% where the LSTM on the same input falls to 74\%
 (4 of 4 seeds). An LSTM with dropout and more weight decay reaches 83\%, although one of five such runs did not
 converge, so the SNN's advantage there is reliability and not accuracy; the cause of the LSTM's drop is a
-hypothesis. The SNN is also estimated to need 11 times less energy on event-driven
+hypothesis. The SNN is also estimated to need 12 times less energy on event-driven
 hardware. All results are from simulation.
 \end{abstract}
 
@@ -593,7 +593,7 @@ Deformable fruit & 88.4 & 90.6 & 89.0 & 86.9\\
 Counting operations and weighting them with the 45\,nm figures of Horowitz \cite{horowitz} (32-bit floating point: 3.7\,pJ per
 multiplication, 0.9\,pJ per addition), the LSTM on the SNN's input needs 579\,$\mu$J per grasp and the SNN,
 counted as event-driven (an addition per spike per synapse, the neuron updates at every step, and a
-multiplication per weight in the first layer, whose input is a graded value and not a spike), 52\,$\mu$J: 11 times
+multiplication per weight in the first layer, whose input is a graded value and not a spike), 47\,$\mu$J: 12 times
 less with the same input
 (short grasps, 5 seeds). In the caging grasps the SNN's layers fire on 6 to 26\% of the steps. This is an estimate for event-driven
 hardware and the convention favors SNNs \cite{dampfhoffer}; on a CPU or GPU there is no saving.
@@ -636,7 +636,7 @@ In simulated caging grasps with a 50-pin sensing gripper, ripeness can be read a
 6\,N on the fruit, and the lowest usable brake pressure is fixed by the sensor noise. A physics formula matches
 the networks on clean data. An SNN beats a conventional LSTM by 10 to 30 points when the brake pressure varies,
 and we showed that this comes from its input, the change of force per step of finger travel, which an LSTM can use
-just as well. The spiking neurons contribute an 11 times lower energy estimate and, without tuning, better accuracy at a brake
+just as well. The spiking neurons contribute a 12 times lower energy estimate and, without tuning, better accuracy at a brake
 pressure outside the trained range; a regularized LSTM closes most of that gap, although one of five such runs did not converge. The next step is to repeat the comparison on recordings from the real
 sensor.
 
