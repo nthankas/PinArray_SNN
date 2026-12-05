@@ -67,8 +67,19 @@ under `earlier/`).
 **Stopping rule** (`scripts/caging/stop_margin.py`, cage10 networks, brake 10 to 24 kPa per grasp): stop at the
 first read-out point where log k is at least m from both class boundaries; m is the smallest margin whose
 validation accuracy is within 1 point of deciding when the fingers stop. Test accuracy [%] / mean peak force [N]
-with the rule, against deciding when the fingers stop (5.5 N). Seed 0: LSTM on changes 80.4 / 4.2 against 81.3,
-SNN 79.2 / 5.0 against 79.3. Seed 1: LSTM on changes 86.9 / 4.6 against 88.2, SNN 73.2 / 4.1 against 72.2.
+with the rule, against deciding when the fingers stop (5.5 N). Seeds 0 / 1 / 2 / 3, LSTM on changes: 80.4 / 4.2 , 86.9 / 4.6 , 86.0 / 4.9 , 83.6 / 4.8 against 81.3 / 88.2 / 87.1 / 83.8; SNN: 79.2 / 5.0 , 73.2 / 4.1 , 82.2 / 4.9 , 82.4 / 5.1 against 79.3 / 72.2 / 83.1 / 82.9.
+A fixed read-out at 40% of the travel (3.7 N) is at least as accurate and gentler in 7 of these 8 cases
+(LSTM on changes 82.4 / 88.0 / 87.6 / 85.8, SNN 79.8 / 80.7 / 82.0 / 85.6), so the rule as tuned (to match the accuracy at the stop) does not beat a fixed point.
+
+**Check of the equal SNN errors at 24 and 43 kPa (seed 0, 2026-12-04).** The two test sets differ (33.7 % of the
+input entries, mean |dF| 0.04 N). Per firm fruit, 43 minus 24 kPa in log k at 10 / 20 / 40 / 60 % / stop, mean
+|change| (max): SNN 0.013 / 0.019 / 0.036 / 0.051 / 0.057 (0.22), LSTM on changes 0.057 / 0.126 / 0.357 / 0.443 /
+0.310 (0.89). So the equal class means are not the same data scored twice.
+
+**Energy, corrected 2026-12-04.** `analysis/energy.py` counted no operations for the first layer of the
+changes-input SNN (its input is a graded value, and the stored `input_spikes_per_step` is 0). Adding a multiply-add
+per first-layer weight per step (2 x 83 x 50 at 4.6 pJ = 38 nJ) gives 359 nJ per step and 52 uJ per grasp instead of
+47, so the SNN needs 11 times less than the LSTM on the same input (579 uJ), not 12. Not recomputed by the script.
 
 **Regularized LSTM on changes (cage10reg_lstmchange, 2026-12-04).** Is the drop of the LSTM on changes at 43 kPa
 overfitting that regularization removes? `configs/cage10reg_lstmchange_config.yaml` is cage10_lstmchange with
